@@ -33,10 +33,18 @@ h1 .b{color:var(--bl)}
 .li .x{color:var(--t3);text-decoration:line-through;font-weight:600}
 .li .ar{color:var(--t3);font-weight:400}
 .svc{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;width:100%}
-.svc div{background:var(--g);border-radius:22px;padding:28px 28px 26px;font-size:30px;font-weight:800;letter-spacing:-.01em}
+.svc div{background:var(--g);border-radius:22px;padding:22px 26px 20px;font-size:30px;font-weight:800;letter-spacing:-.01em}
 .svc div span{display:block;font-size:22px;font-weight:600;color:var(--t3);margin-top:8px}
 .crop{overflow:hidden;position:relative;border-radius:14px;background:#fff}
 .crop img{position:absolute;border-radius:0}
+.shot{box-shadow:0 0 0 2px var(--g2)}
+.mini{background:var(--g);border-radius:22px;padding:24px 30px;display:flex;align-items:baseline;gap:22px}
+.mini b{font-size:56px;font-weight:800;letter-spacing:-.03em;min-width:110px}.mini b small{font-size:28px;color:var(--t2);margin-left:4px}
+.mini span{font-size:26px;color:var(--t2);font-weight:600}.mini em{display:block;font-style:normal;font-size:22px;color:var(--t3)}
+.mini.on{background:var(--bl2)}.mini.on b{color:var(--bl)}
+.src{font-size:22px;color:var(--t3);font-weight:600;margin-top:14px}
+.ap{background:var(--g);border-radius:32px;flex:1;margin-top:36px;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0;padding:36px}
+.ap img{max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 0 0 1px var(--g2)}
 .cover{justify-content:center}
 .cover h1{font-size:96px}
 </style></head><body>
@@ -86,7 +94,8 @@ h1 .b{color:var(--bl)}
 <section class="s">
   <div class="k">구성</div>
   <h1>AWS 서비스 15개를<br><span class="b">파일 하나</span>로 12분 만에 배포해요</h1>
-  <div class="ev">
+  <div class="ev" style="flex-direction:column;align-items:flex-start;gap:26px;margin-top:40px">
+    <div class="crop shot" style="width:990px;height:170px"><img src="../screenshots/05-CloudFormation-리소스.png" style="width:1456px;left:-10px;top:-100px"></div>
     <div class="svc">
       <div>CloudFront<span>HTTPS 주소 하나</span></div>
       <div>ALB<span>API 앞단</span></div>
@@ -142,6 +151,7 @@ h1 .b{color:var(--bl)}
   <div class="ev" style="margin-top:44px">
     <div style="flex:1"><div class="box" style="padding:24px"><img src="../screenshots/02-HLS-720p.png" style="width:100%"></div><div class="cap"><b>720p</b> · 무늬가 선명해요</div></div>
     <div style="flex:1"><div class="box" style="padding:24px"><img src="../screenshots/03-HLS-360p.png" style="width:100%"></div><div class="cap"><b>360p</b> · 물결무늬가 생겨요</div></div>
+    <div style="flex:none;width:247px"><div class="crop shot" style="width:247px;height:411px"><img src="../screenshots/04-S3-HLS-파일.png" style="width:1333px;left:-64px;top:-223px"></div><div class="cap">S3에 4초 조각 19개</div></div>
   </div>
   <div class="n">8</div>
 </section>
@@ -150,12 +160,14 @@ h1 .b{color:var(--bl)}
 <section class="s">
   <div class="k">자동 확장</div>
   <h1>일이 몰리자 워커가<br><span class="b">1대에서 4대로</span> 늘었어요</h1>
-  <div class="ev">
-    <div class="card"><div class="chip">시작</div><div class="v">1<small>대</small></div><div class="l">무거운 영상 16개 업로드</div></div>
-    <div class="card"><div class="chip">22:31</div><div class="v">2<small>대</small></div><div class="l">CPU 50%를 넘어서 추가</div></div>
-    <div class="card on"><div class="chip">22:33</div><div class="v">4<small>대</small></div><div class="l">계속 바빠서 최대로</div></div>
+  <div class="ev" style="gap:48px">
+    <div><div class="crop shot" style="width:1005px;height:420px"><img src="../screenshots/14-AutoScaling-활동기록.png" style="width:2352px;left:-660px;top:-420px"></div><div class="src">Auto Scaling 활동 기록 (실제 콘솔)</div></div>
+    <div style="display:flex;flex-direction:column;gap:16px;flex:1">
+      <div class="mini"><b>1<small>대</small></b><span>무거운 영상 16개<em>시작</em></span></div>
+      <div class="mini"><b>2<small>대</small></b><span>CPU 50% 넘어서 추가<em>22:31</em></span></div>
+      <div class="mini on"><b>4<small>대</small></b><span>계속 바빠서 최대로<em>22:33</em></span></div>
+    </div>
   </div>
-  <div class="cap" style="text-align:left">16개 모두 완료 · 영상당 46~50초</div>
   <div class="n">9</div>
 </section>
 
@@ -163,12 +175,13 @@ h1 .b{color:var(--bl)}
 <section class="s">
   <div class="k">장애 대응</div>
   <h1>변환 중에 워커를 꺼도<br>작업은 <span class="b">끝까지</span> 처리돼요</h1>
-  <div class="ev"><div style="display:flex;gap:28px;align-items:stretch;width:100%">
+  <div class="ev" style="flex-direction:column;gap:30px;margin-top:40px"><div style="display:flex;gap:28px;align-items:stretch;width:100%">
     <div class="card"><div class="chip">도중</div><div class="h" style="color:var(--red)">워커 종료</div><div class="d">heavy-12를 변환하던<br>워커를 일부러 껐어요</div></div>
     <div class="card"><div class="chip">2초 뒤</div><div class="h">새 워커</div><div class="d">Auto Scaling이<br>바로 새로 띄워요</div></div>
     <div class="card"><div class="chip">5분 뒤</div><div class="h">다시 대기열로</div><div class="d">임대가 끝나서<br>작업이 풀려나요</div></div>
     <div class="card on"><div class="chip" style="color:var(--bl)">22:40</div><div class="h">완료</div><div class="d">다른 워커가 2번째<br>시도로 끝냈어요</div></div>
-  </div></div>
+  </div>
+    <div style="display:flex;align-items:center;gap:32px;align-self:flex-start"><div class="crop shot" style="width:1000px;height:229px"><img src="../screenshots/15-관리화면-워커4대-장애복구.png" style="width:2000px;left:-237px;top:-1001px"><div style="position:absolute;left:0;right:0;top:79px;height:76px;border:4px solid var(--bl);border-radius:8px"></div></div><div class="src" style="margin:0;font-size:26px">관리 화면 · heavy-12<br><b style="color:var(--bl)">시도 2</b>로 완료</div></div></div>
   <div class="n">10</div>
 </section>
 
@@ -176,10 +189,12 @@ h1 .b{color:var(--bl)}
 <section class="s">
   <div class="k">보안 · 비용</div>
   <h1>원본은 <span class="b">잠가두고</span>,<br>하루 뒤 싼 저장소로 옮겨요</h1>
-  <div class="ev">
+  <div class="ev" style="flex-direction:column;gap:30px;margin-top:40px"><div style="display:flex;gap:28px;width:100%">
     <div class="card"><div class="v">403</div><div class="l">원본 주소로 직접 요청하면<br>거부돼요 (CloudFront OAC)</div></div>
     <div class="card"><div class="v">0<small>개</small></div><div class="l">워커로 들어오는 연결<br>(보안 그룹)</div></div>
     <div class="card on"><div class="v">1<small>일</small></div><div class="l">지나면 원본을 Glacier로<br>옮겨요 (S3 수명 주기)</div></div>
+  </div>
+    <div style="align-self:flex-start"><div class="crop shot" style="width:1316px;height:80px"><img src="../screenshots/12-S3-수명주기-Glacier.png" style="width:2195px;left:-84px;top:-287px"></div><div class="src">S3 수명 주기 규칙 archive-originals (실제 콘솔)</div></div>
   </div>
   <div class="n">11</div>
 </section>
@@ -206,6 +221,118 @@ h1 .b{color:var(--bl)}
     </div>
   </div>
   <div class="n">13</div>
+</section>
+
+<!-- A -->
+<section class="s cover">
+  <div class="k">부록</div>
+  <h1>실제 화면 모음</h1>
+  <p class="sub">2026-12-02 실제 AWS 배포에서 찍은 화면 15장</p>
+</section>
+
+<!-- A1 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 01</div>
+  <h1 style="font-size:52px">관리 화면 (완료 4 · 실패 1)</h1>
+  <div class="ap"><div class="crop shot" style="width:1640px;height:100%;background:#fff"><img src="../screenshots/01-관리화면.png" style="width:1640px;max-width:none;max-height:none;left:0;top:0;border-radius:0;box-shadow:none"></div></div>
+</section>
+
+<!-- A2 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 02</div>
+  <h1 style="font-size:52px">HLS 재생 720p</h1>
+  <div class="ap"><img src="../screenshots/02-HLS-720p.png"></div>
+</section>
+
+<!-- A3 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 03</div>
+  <h1 style="font-size:52px">HLS 재생 360p</h1>
+  <div class="ap"><img src="../screenshots/03-HLS-360p.png"></div>
+</section>
+
+<!-- A4 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 04</div>
+  <h1 style="font-size:52px">S3 outputs/…/hls/ 파일 19개</h1>
+  <div class="ap"><img src="../screenshots/04-S3-HLS-파일.png"></div>
+</section>
+
+<!-- A5 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 05</div>
+  <h1 style="font-size:52px">CloudFormation 리소스 41개</h1>
+  <div class="ap"><img src="../screenshots/05-CloudFormation-리소스.png"></div>
+</section>
+
+<!-- A6 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 06</div>
+  <h1 style="font-size:52px">CloudFormation 스택 생성 이벤트</h1>
+  <div class="ap"><img src="../screenshots/06-CloudFormation-이벤트.png"></div>
+</section>
+
+<!-- A7 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 07</div>
+  <h1 style="font-size:52px">CloudFormation 출력값</h1>
+  <div class="ap"><img src="../screenshots/07-CloudFormation-출력.png"></div>
+</section>
+
+<!-- A8 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 08</div>
+  <h1 style="font-size:52px">워커 Auto Scaling 그룹 (2대)</h1>
+  <div class="ap"><img src="../screenshots/08-AutoScaling-그룹-2대.png"></div>
+</section>
+
+<!-- A9 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 09</div>
+  <h1 style="font-size:52px">CloudFront 경로별 동작 (api/* → ALB)</h1>
+  <div class="ap"><img src="../screenshots/09-CloudFront-경로별-동작.png"></div>
+</section>
+
+<!-- A10 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 10</div>
+  <h1 style="font-size:52px">RDS MySQL 작업 대기열 DB</h1>
+  <div class="ap"><img src="../screenshots/10-RDS-작업대기열DB.png"></div>
+</section>
+
+<!-- A11 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 11</div>
+  <h1 style="font-size:52px">Lambda 업로드 검증 ← S3 트리거</h1>
+  <div class="ap"><img src="../screenshots/11-Lambda-S3트리거.png"></div>
+</section>
+
+<!-- A12 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 12</div>
+  <h1 style="font-size:52px">S3 수명 주기 → Glacier</h1>
+  <div class="ap"><img src="../screenshots/12-S3-수명주기-Glacier.png"></div>
+</section>
+
+<!-- A13 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 13</div>
+  <h1 style="font-size:52px">관리 화면 · 워커 2대 동시 인코딩</h1>
+  <div class="ap"><div class="crop shot" style="width:1640px;height:100%;background:#fff"><img src="../screenshots/13-관리화면-오토스케일링.png" style="width:1640px;max-width:none;max-height:none;left:0;top:0;border-radius:0;box-shadow:none"></div></div>
+</section>
+
+<!-- A14 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 14</div>
+  <h1 style="font-size:52px">Auto Scaling 활동 기록 (1→2→4대, 자동 교체)</h1>
+  <div class="ap"><img src="../screenshots/14-AutoScaling-활동기록.png"></div>
+</section>
+
+<!-- A15 -->
+<section class="s" style="padding:80px 140px 70px">
+  <div class="k">부록 15</div>
+  <h1 style="font-size:52px">관리 화면 · 워커 4대, 장애 복구 후</h1>
+  <div class="ap"><div class="crop shot" style="width:1640px;height:100%;background:#fff"><img src="../screenshots/15-관리화면-워커4대-장애복구.png" style="width:1640px;max-width:none;max-height:none;left:0;top:0;border-radius:0;box-shadow:none"></div></div>
 </section>
 
 <!-- 14 -->
