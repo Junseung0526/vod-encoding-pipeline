@@ -1,1 +1,48 @@
+# OS
 .DS_Store
+Thumbs.db
+
+# 에디터 / 도구
+.vscode/
+.idea/
+*.swp
+.claude/settings.local.json
+.token-optimizer/
+
+# 비밀 정보 (SSH 키, AWS 자격 증명, 환경 변수)
+*.pem
+*.ppk
+*.key
+sshkey/
+.aws/
+credentials
+.env
+.env.*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# IaC 빌드 결과물
+.aws-sam/
+cdk.out/
+packaged*.yaml
+.terraform/
+*.tfstate*
+
+# 테스트용 영상 / 인코딩 결과 (용량 큼)
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+outputs/
+
+# 로그 / 임시 파일
+*.log
+tmp/
