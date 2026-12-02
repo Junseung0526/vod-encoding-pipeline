@@ -645,16 +645,21 @@ Resources:
       Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LambdaRoleName}'
       Code:
         ZipFile: |
-          import boto3, cfnresponse
+          import json, urllib.request, boto3
+          def send(e, c, status, reason=''):  # 샌드박스에서 cfnresponse 모듈이 주입되지 않아 직접 응답
+              body = json.dumps({'Status': status, 'Reason': reason[:200] or 'see log ' + c.log_stream_name,
+                                 'PhysicalResourceId': e.get('PhysicalResourceId') or c.log_stream_name, 'StackId': e['StackId'],
+                                 'RequestId': e['RequestId'], 'LogicalResourceId': e['LogicalResourceId'], 'Data': {}}).encode()
+              urllib.request.urlopen(urllib.request.Request(e['ResponseURL'], data=body, method='PUT', headers={'Content-Type': ''}), timeout=10)
           def handler(e, c):
               p = e['ResourceProperties']
               try:
                   if e['RequestType'] != 'Delete':
                       boto3.client('s3').put_object(Bucket=p['Bucket'], Key='index.html', Body=p['Html'].encode(),
                                                     ContentType='text/html; charset=utf-8', CacheControl='no-cache')
-                  cfnresponse.send(e, c, cfnresponse.SUCCESS, {})
+                  send(e, c, 'SUCCESS')
               except Exception as x:
-                  print(x); cfnresponse.send(e, c, cfnresponse.FAILED, {})
+                  print(x); send(e, c, 'FAILED', str(x))
   SiteContent:
     Type: Custom::Site
     Properties:
