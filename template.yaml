@@ -1,0 +1,528 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: VOD Encoding Pipeline - S3 upload -> SQS -> auto-scaling EC2 ffmpeg workers -> S3/CloudFront delivery
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: 인코딩 완료/실패 알림을 받을 이메일 (배포 후 확인 메일에서 Confirm 눌러야 함)
+  LabRoleName:
+    Type: String
+    Default: LabRole
+    Description: Lambda가 쓸 기존 IAM 역할 (AWS Academy 기본값)
+  LabInstanceProfileName:
+    Type: String
+    Default: LabInstanceProfile
+    Description: EC2가 쓸 기존 인스턴스 프로파일 (AWS Academy 기본값)
+  InstanceType:
+    Type: String
+    Default: t3.small
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  # ---------- 네트워크 (VPC) ----------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-vpc' }]
+  Igw:
+    Type: AWS::EC2::InternetGateway
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw }
+  Subnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+  Subnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: true
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties: { RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Igw }
+  Subnet1Rt:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet1, RouteTableId: !Ref RouteTable }
+  Subnet2Rt:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet2, RouteTableId: !Ref RouteTable }
+  WorkerSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Encoding workers - no inbound, outbound only (S3/SQS/DynamoDB/SNS)
+      VpcId: !Ref Vpc
+
+  # ---------- 작업 대기열 (SQS + DLQ) ----------
+  JobDlq:
+    Type: AWS::SQS::Queue
+    Properties: { MessageRetentionPeriod: 1209600 }
+  JobQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 300  # 워커가 죽으면 5분 뒤 다른 워커가 이어받음
+      RedrivePolicy: { deadLetterTargetArn: !GetAtt JobDlq.Arn, maxReceiveCount: 3 }
+  JobQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref JobQueue]
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: { Service: s3.amazonaws.com }
+            Action: sqs:SendMessage
+            Resource: !GetAtt JobQueue.Arn
+            Condition:
+              ArnLike: { 'aws:SourceArn': !Sub 'arn:aws:s3:::${AWS::StackName}-media-${AWS::AccountId}' }
+              StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
+
+  # ---------- 저장소 + 배포 (S3 + CloudFront) ----------
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    DependsOn: JobQueuePolicy  # S3가 알림 대상 권한을 생성 시점에 검사함
+    Properties:
+      BucketName: !Sub '${AWS::StackName}-media-${AWS::AccountId}'
+      CorsConfiguration:
+        CorsRules: [{ AllowedMethods: [POST], AllowedOrigins: ['*'], AllowedHeaders: ['*'] }]
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt JobQueue.Arn
+            Filter: { S3Key: { Rules: [{ Name: prefix, Value: uploads/ }] } }
+  Oac:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-oac'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  Cdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        Origins:
+          - Id: s3
+            DomainName: !GetAtt MediaBucket.RegionalDomainName
+            S3OriginConfig: { OriginAccessIdentity: '' }
+            OriginAccessControlId: !GetAtt Oac.Id
+        DefaultCacheBehavior:
+          TargetOriginId: s3
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
+  MediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MediaBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            # 원본 업로드(uploads/)는 공개하지 않고 화면과 결과물만 배포
+            Resource: [!Sub '${MediaBucket.Arn}/index.html', !Sub '${MediaBucket.Arn}/outputs/*']
+            Condition: { StringEquals: { 'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Cdn}' } }
+
+  # ---------- 작업 상태 / 알림 ----------
+  JobTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }, { AttributeName: ts, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: ts, KeyType: RANGE }]
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties: { DisplayName: VOD Pipeline }
+  AlertSub:
+    Type: AWS::SNS::Subscription
+    Properties: { TopicArn: !Ref AlertTopic, Protocol: email, Endpoint: !Ref AlertEmail }
+  BacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: 인코딩 대기열 적체 (대기 작업 5개 이상)
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !GetAtt JobQueue.QueueName }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+  DlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: 3회 재시도 후에도 실패한 인코딩 작업 발생 (DLQ)
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !GetAtt JobDlq.QueueName }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  # ---------- 인코딩 워커 (EC2 Auto Scaling) ----------
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: { Name: !Ref LabInstanceProfileName }
+        SecurityGroupIds: [!Ref WorkerSg]
+        Monitoring: { Enabled: true }  # 1분 단위 CPU 지표
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            dnf install -y python3-boto3 tar xz
+            # shortcut: 외부 정적 빌드에 의존, 사이트 장애 시 S3에 바이너리를 올려두고 거기서 받도록 변경
+            curl -sL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ -C /opt
+            ln -sf /opt/ffmpeg-*-amd64-static/ffmpeg /usr/local/bin/ffmpeg
+            cat > /opt/worker.py <<'EOF'
+            import json, os, subprocess, tempfile, time, urllib.parse, urllib.request, boto3
+            from datetime import datetime, timezone
+            QUEUE, BUCKET, TABLE, TOPIC, REGION = '${JobQueue}', '${MediaBucket}', '${JobTable}', '${AlertTopic}', '${AWS::Region}'
+            RENDITIONS = [('720p', 720), ('480p', 480), ('360p', 360)]
+            sqs = boto3.client('sqs', region_name=REGION); s3 = boto3.client('s3', region_name=REGION)
+            sns = boto3.client('sns', region_name=REGION)
+            table = boto3.resource('dynamodb', region_name=REGION).Table(TABLE)
+            def md(path):
+                tok = urllib.request.urlopen(urllib.request.Request('http://169.254.169.254/latest/api/token', method='PUT', headers={'X-aws-ec2-metadata-token-ttl-seconds': '60'})).read().decode()
+                return urllib.request.urlopen(urllib.request.Request('http://169.254.169.254/latest/meta-data/' + path, headers={'X-aws-ec2-metadata-token': tok})).read().decode()
+            ID = md('instance-id')
+            def now(): return datetime.now(timezone.utc).isoformat()
+            def log(msg): table.put_item(Item={'pk': 'log', 'ts': now(), 'msg': msg})
+            def setjob(job, **kw):
+                table.update_item(Key={'pk': 'job', 'ts': job},
+                    UpdateExpression='SET ' + ', '.join('#%s = :%s' % (k, k) for k in kw),
+                    ExpressionAttributeNames={'#' + k: k for k in kw}, ExpressionAttributeValues={':' + k: v for k, v in kw.items()})
+            def encode(job, key):
+                with tempfile.TemporaryDirectory() as d:
+                    src = os.path.join(d, 'src')
+                    s3.download_file(BUCKET, key, src)
+                    cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-t', '30', '-i', src]  # 앞 30초만
+                    for name, h in RENDITIONS:
+                        cmd += ['-vf', 'scale=-2:%d' % h, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+                                '-c:a', 'aac', '-movflags', '+faststart', os.path.join(d, name + '.mp4')]
+                    cmd += ['-vf', 'scale=-2:360', '-frames:v', '1', os.path.join(d, 'thumb.jpg')]
+                    subprocess.run(cmd, check=True, timeout=240)
+                    for f, ct in [(n + '.mp4', 'video/mp4') for n, _ in RENDITIONS] + [('thumb.jpg', 'image/jpeg')]:
+                        s3.upload_file(os.path.join(d, f), BUCKET, 'outputs/%s/%s' % (job, f), ExtraArgs={'ContentType': ct})
+            log('🟢 워커 %s 준비 완료' % ID)
+            while True:
+                try:
+                    for m in sqs.receive_message(QueueUrl=QUEUE, WaitTimeSeconds=20, MaxNumberOfMessages=1).get('Messages', []):
+                        for r in json.loads(m['Body']).get('Records', []):  # s3:TestEvent는 Records가 없어 그냥 삭제
+                            key = urllib.parse.unquote_plus(r['s3']['object']['key'])
+                            job = key.split('/', 1)[1]
+                            setjob(job, status='ENCODING', worker=ID, started=now())
+                            t0 = time.time()
+                            try:
+                                encode(job, key)
+                            except Exception as e:
+                                setjob(job, status='FAILED', error=str(e)[:200]); raise  # 삭제 안 함 → 재시도 → 3회 실패 시 DLQ
+                            sec = int(time.time() - t0)
+                            setjob(job, status='DONE', seconds=sec, finished=now())
+                            log('✅ %s 인코딩 완료 (%d초, %s)' % (job, sec, ID))
+                            sns.publish(TopicArn=TOPIC, Subject='[VOD] 인코딩 완료', Message='%s 인코딩 완료 (%d초, 워커 %s)' % (job, sec, ID))
+                        sqs.delete_message(QueueUrl=QUEUE, ReceiptHandle=m['ReceiptHandle'])
+                except Exception as e:
+                    print(e); time.sleep(5)
+            EOF
+            cat > /etc/systemd/system/worker.service <<'EOF'
+            [Unit]
+            After=network-online.target
+            [Service]
+            ExecStart=/usr/bin/python3 /opt/worker.py
+            Restart=always
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+            systemctl enable --now worker
+  WorkerGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [LifecycleRule, EventFnPerm]  # 첫 워커 생성부터 로그에 남기기
+    Properties:
+      AutoScalingGroupName: !Sub '${AWS::StackName}-workers'
+      VPCZoneIdentifier: [!Ref Subnet1, !Ref Subnet2]
+      LaunchTemplate: { LaunchTemplateId: !Ref LaunchTemplate, Version: !GetAtt LaunchTemplate.LatestVersionNumber }
+      MinSize: '1'
+      MaxSize: '4'
+      DesiredCapacity: '1'
+      HealthCheckType: EC2
+      HealthCheckGracePeriod: 120
+      MetricsCollection: [{ Granularity: 1Minute }]
+  CpuScaling:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref WorkerGroup
+      PolicyType: TargetTrackingScaling
+      EstimatedInstanceWarmup: 90
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification: { PredefinedMetricType: ASGAverageCPUUtilization }
+        TargetValue: 50
+
+  # ---------- API (API Gateway + Lambda) ----------
+  ApiFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 15
+      Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LabRoleName}'
+      Environment:
+        Variables:
+          ASG: !Sub '${AWS::StackName}-workers'
+          QUEUE: !Ref JobQueue
+          DLQ: !Ref JobDlq
+          TABLE: !Ref JobTable
+          BUCKET: !Ref MediaBucket
+      Code:
+        ZipFile: |
+          import json, os, random, uuid, boto3
+          from botocore.config import Config
+          from datetime import datetime, timedelta, timezone
+          E = os.environ
+          asg = boto3.client('autoscaling'); cw = boto3.client('cloudwatch'); sqs = boto3.client('sqs')
+          s3 = boto3.client('s3', endpoint_url='https://s3.%s.amazonaws.com' % E['AWS_REGION'],
+                            config=Config(signature_version='s3v4', s3={'addressing_style': 'virtual'}))
+          table = boto3.resource('dynamodb').Table(E['TABLE'])
+          MAX_BYTES = 100 * 1024 * 1024
+          def workers():
+              return asg.describe_auto_scaling_groups(AutoScalingGroupNames=[E['ASG']])['AutoScalingGroups'][0]['Instances']
+          def cpu(ids):
+              if not ids: return {}
+              now = datetime.now(timezone.utc)
+              r = cw.get_metric_data(StartTime=now - timedelta(minutes=5), EndTime=now, MetricDataQueries=[
+                  {'Id': 'c%d' % i, 'Label': x, 'MetricStat': {'Period': 60, 'Stat': 'Average', 'Metric': {
+                      'Namespace': 'AWS/EC2', 'MetricName': 'CPUUtilization', 'Dimensions': [{'Name': 'InstanceId', 'Value': x}]}}}
+                  for i, x in enumerate(ids)])
+              return {m['Label']: (m['Values'][0] if m['Values'] else None) for m in r['MetricDataResults']}
+          def attrs(q):
+              return sqs.get_queue_attributes(QueueUrl=q, AttributeNames=['ApproximateNumberOfMessages', 'ApproximateNumberOfMessagesNotVisible'])['Attributes']
+          def latest(pk, n):
+              return table.query(KeyConditionExpression='pk = :p', ExpressionAttributeValues={':p': pk}, ScanIndexForward=False, Limit=n)['Items']
+          def handler(e, c):
+              route = e['requestContext']['http']['method'] + ' ' + e['rawPath']
+              if route == 'POST /upload':
+                  name = ((e.get('queryStringParameters') or {}).get('name') or 'video')[:100]
+                  now = datetime.now(timezone.utc)
+                  job = now.strftime('%Y%m%dT%H%M%S-') + uuid.uuid4().hex[:6]
+                  post = s3.generate_presigned_post(E['BUCKET'], 'uploads/' + job, ExpiresIn=300, Conditions=[
+                      ['content-length-range', 1, MAX_BYTES], ['starts-with', '$Content-Type', 'video/']])
+                  table.put_item(Item={'pk': 'job', 'ts': job, 'name': name, 'status': 'UPLOADING', 'created': now.isoformat()})
+                  body = {'job': job, 'post': post}
+              elif route == 'POST /kill':
+                  alive = [w for w in workers() if w['LifecycleState'] == 'InService']
+                  if not alive: return {'statusCode': 409, 'body': 'no worker'}
+                  v = random.choice(alive)['InstanceId']
+                  asg.terminate_instance_in_auto_scaling_group(InstanceId=v, ShouldDecrementDesiredCapacity=False)
+                  body = {'terminated': v}
+              else:
+                  ws = workers(); cp = cpu([w['InstanceId'] for w in ws]); q = attrs(E['QUEUE'])
+                  body = {'workers': [{'id': w['InstanceId'], 'state': w['LifecycleState'], 'cpu': cp.get(w['InstanceId'])} for w in ws],
+                          'waiting': int(q['ApproximateNumberOfMessages']), 'encoding': int(q['ApproximateNumberOfMessagesNotVisible']),
+                          'failed': int(attrs(E['DLQ'])['ApproximateNumberOfMessages']), 'jobs': latest('job', 15), 'logs': latest('log', 15)}
+              return {'statusCode': 200, 'headers': {'content-type': 'application/json'}, 'body': json.dumps(body, ensure_ascii=False, default=str)}
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${AWS::StackName}-api'
+      ProtocolType: HTTP
+      Target: !GetAtt ApiFn.Arn
+      CorsConfiguration: { AllowOrigins: ['*'], AllowMethods: [GET, POST], AllowHeaders: ['*'] }
+  ApiFnPerm:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiFn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*'
+
+  # ---------- 워커 증감 이벤트 (EventBridge + Lambda) ----------
+  EventFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 10
+      Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LabRoleName}'
+      Environment: { Variables: { TABLE: !Ref JobTable } }
+      Code:
+        ZipFile: |
+          import os, boto3
+          from datetime import datetime, timezone
+          table = boto3.resource('dynamodb').Table(os.environ['TABLE'])
+          def handler(e, c):
+              iid = e['detail'].get('EC2InstanceId', '?')
+              msg = ('➕ 워커 추가 %s (스케일 아웃)' if 'Launch' in e['detail-type'] else '➖ 워커 종료 %s') % iid
+              table.put_item(Item={'pk': 'log', 'ts': datetime.now(timezone.utc).isoformat(), 'msg': msg})
+  LifecycleRule:
+    Type: AWS::Events::Rule
+    Properties:
+      EventPattern:
+        source: [aws.autoscaling]
+        detail-type: [EC2 Instance Launch Successful, EC2 Instance Terminate Successful]
+        detail: { AutoScalingGroupName: [!Sub '${AWS::StackName}-workers'] }
+      Targets: [{ Id: eventfn, Arn: !GetAtt EventFn.Arn }]
+  EventFnPerm:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref EventFn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt LifecycleRule.Arn
+
+  # ---------- 관리 화면 배포 (CloudFormation 커스텀 리소스) ----------
+  SiteFn:  # 배포 시 index.html을 S3에 올리고, 스택 삭제 시 버킷을 비움
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 60
+      Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LabRoleName}'
+      Code:
+        ZipFile: |
+          import boto3, cfnresponse
+          def handler(e, c):
+              p = e['ResourceProperties']
+              try:
+                  b = boto3.resource('s3').Bucket(p['Bucket'])
+                  if e['RequestType'] == 'Delete':
+                      b.objects.all().delete()
+                  else:
+                      b.put_object(Key='index.html', Body=p['Html'].replace('__API__', p['Api']).encode(),
+                                   ContentType='text/html; charset=utf-8', CacheControl='no-cache')
+                  cfnresponse.send(e, c, cfnresponse.SUCCESS, {})
+              except Exception as x:
+                  print(x); cfnresponse.send(e, c, cfnresponse.FAILED, {})
+  SiteContent:
+    Type: Custom::Site
+    Properties:
+      ServiceToken: !GetAtt SiteFn.Arn
+      Bucket: !Ref MediaBucket
+      Api: !GetAtt HttpApi.ApiEndpoint
+      Html: |
+        <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>VOD Encoding Pipeline</title>
+        <style>
+        :root{--bg:#0f1419;--card:#1a212b;--line:#2a3441;--txt:#e6edf3;--sub:#8b98a5;--acc:#3fb6ff;--ok:#3fb950;--warn:#d29922;--err:#f85149}
+        *{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--txt)}
+        header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+        header h1{font-size:18px;margin:0}header small{color:var(--sub)}
+        main{max-width:1100px;margin:auto;padding:20px;display:grid;gap:16px}
+        .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+        .card h2{font-size:13px;color:var(--sub);margin:0 0 12px;letter-spacing:.05em}
+        .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.kpi b{display:block;font-size:28px}.kpi span{color:var(--sub);font-size:13px}
+        .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+        button{background:var(--acc);color:#001;border:0;border-radius:6px;padding:8px 14px;font-weight:600;cursor:pointer}
+        button.ghost{background:transparent;color:var(--err);border:1px solid var(--err)}
+        table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}th{color:var(--sub);font-weight:500}
+        .badge{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
+        .UPLOADING{background:#30363d}.ENCODING{background:var(--warn);color:#000}.DONE{background:var(--ok);color:#000}.FAILED{background:var(--err)}
+        .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;width:120px}.bar i{display:block;height:100%;background:var(--acc)}
+        a{color:var(--acc)}img.thumb{height:36px;border-radius:4px;vertical-align:middle}
+        #log{font-family:ui-monospace,monospace;font-size:12px;color:var(--sub);max-height:200px;overflow:auto}
+        </style></head><body>
+        <header><h1>▶ VOD Encoding Pipeline</h1><small id="upd">-</small></header>
+        <main>
+        <section class="kpis">
+          <div class="card kpi"><b id="k-w">-</b><span>활성 워커 (EC2)</span></div>
+          <div class="card kpi"><b id="k-q">-</b><span>대기 작업 (SQS)</span></div>
+          <div class="card kpi"><b id="k-e">-</b><span>인코딩 중</span></div>
+          <div class="card kpi"><b id="k-f">-</b><span>실패 (DLQ)</span></div>
+        </section>
+        <section class="card"><h2>영상 업로드</h2>
+          <div class="row"><input type="file" id="file" accept="video/*" multiple aria-label="영상 파일 선택"><button onclick="upload()">업로드 및 인코딩</button><span id="msg" aria-live="polite"></span></div>
+          <p style="color:var(--sub);font-size:13px;margin:8px 0 0">최대 100MB · 앞 30초를 720p / 480p / 360p + 썸네일로 변환</p>
+        </section>
+        <section class="card"><h2>인코딩 작업</h2>
+          <table><thead><tr><th></th><th>작업 ID</th><th>파일</th><th>상태</th><th>워커</th><th>소요</th><th>결과</th></tr></thead><tbody id="jobs"></tbody></table>
+        </section>
+        <section class="card"><h2>워커 노드</h2>
+          <div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="ghost" onclick="killOne()">워커 1대 종료 (장애 대응 테스트)</button></div>
+          <table><thead><tr><th>인스턴스</th><th>상태</th><th>CPU</th></tr></thead><tbody id="workers"></tbody></table>
+        </section>
+        <section class="card"><h2>이벤트 로그</h2><div id="log"></div></section>
+        </main>
+        <script>
+        var API = '__API__';
+        function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+        function el(id){return document.getElementById(id);}
+        function render(d){
+          el('k-w').textContent=d.workers.filter(function(w){return w.state==='InService';}).length;
+          el('k-q').textContent=d.waiting; el('k-e').textContent=d.encoding; el('k-f').textContent=d.failed;
+          el('upd').textContent='업데이트 '+new Date().toLocaleTimeString('ko-KR');
+          el('workers').innerHTML=d.workers.map(function(w){var c=w.cpu==null?0:Math.round(w.cpu);
+            return '<tr><td>'+esc(w.id)+'</td><td>'+esc(w.state)+'</td><td><div class="row"><div class="bar"><i style="width:'+c+'%"></i></div>'+c+'%</div></td></tr>';}).join('');
+          el('jobs').innerHTML=d.jobs.map(function(j){
+            var base='/outputs/'+encodeURIComponent(j.ts)+'/', done=j.status==='DONE';
+            var out=done?['720p','480p','360p'].map(function(r){return '<a href="'+base+r+'.mp4" target="_blank" rel="noopener">'+r+'</a>';}).join(' · '):'';
+            var th=done?'<img class="thumb" src="'+base+'thumb.jpg" alt="썸네일">':'';
+            return '<tr><td>'+th+'</td><td>'+esc(j.ts)+'</td><td>'+esc(j.name)+'</td><td><span class="badge '+esc(j.status)+'">'+esc(j.status)+'</span></td><td>'+esc(j.worker)+'</td><td>'+(j.seconds?esc(j.seconds)+'초':'')+'</td><td>'+out+'</td></tr>';}).join('');
+          el('log').innerHTML=d.logs.map(function(l){return '<div>'+esc(new Date(l.ts).toLocaleTimeString('ko-KR'))+'  '+esc(l.msg)+'</div>';}).join('');
+        }
+        function load(){fetch(API+'/status').then(function(r){return r.json();}).then(render).catch(console.error);}
+        function upload(){
+          var files=el('file').files; if(!files.length) return;
+          Array.prototype.forEach.call(files,function(f){
+            el('msg').textContent=f.name+' 업로드 중...';
+            fetch(API+'/upload?name='+encodeURIComponent(f.name),{method:'POST'}).then(function(r){return r.json();}).then(function(d){
+              var fd=new FormData(); Object.keys(d.post.fields).forEach(function(k){fd.append(k,d.post.fields[k]);});
+              fd.append('Content-Type',f.type||'video/mp4'); fd.append('file',f);
+              return fetch(d.post.url,{method:'POST',body:fd});
+            }).then(function(r){el('msg').textContent=r.ok?f.name+' 업로드 완료':'업로드 실패 ('+r.status+')'; load();})
+              .catch(function(){el('msg').textContent='업로드 실패';});
+          });
+        }
+        function killOne(){fetch(API+'/kill',{method:'POST'}).then(load);}
+        load(); setInterval(load,4000);
+        </script></body></html>
+
+  # ---------- 모니터링 (CloudWatch 대시보드) ----------
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardBody: !Sub |
+        {"widgets":[
+        {"type":"metric","x":0,"y":0,"width":12,"height":6,"properties":{"title":"워커 평균 CPU","region":"${AWS::Region}","stat":"Average","period":60,
+          "metrics":[["AWS/EC2","CPUUtilization","AutoScalingGroupName","${WorkerGroup}"]]}},
+        {"type":"metric","x":12,"y":0,"width":12,"height":6,"properties":{"title":"활성 워커 수","region":"${AWS::Region}","stat":"Average","period":60,
+          "metrics":[["AWS/AutoScaling","GroupInServiceInstances","AutoScalingGroupName","${WorkerGroup}"]]}},
+        {"type":"metric","x":0,"y":6,"width":12,"height":6,"properties":{"title":"작업 대기열 (대기 / 처리 중)","region":"${AWS::Region}","stat":"Maximum","period":60,
+          "metrics":[["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","${JobQueue.QueueName}"],
+                     ["AWS/SQS","ApproximateNumberOfMessagesNotVisible","QueueName","${JobQueue.QueueName}"]]}},
+        {"type":"metric","x":12,"y":6,"width":12,"height":6,"properties":{"title":"실패 작업 (DLQ)","region":"${AWS::Region}","stat":"Maximum","period":60,
+          "metrics":[["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","${JobDlq.QueueName}"]]}}
+        ]}
+
+Outputs:
+  SiteUrl:
+    Description: 관리 화면 (CloudFront, 배포 직후엔 몇 분 걸릴 수 있음)
+    Value: !Sub 'https://${Cdn.DomainName}'
+  ApiUrl:
+    Value: !GetAtt HttpApi.ApiEndpoint
+  BucketName:
+    Value: !Ref MediaBucket
+  DashboardUrl:
+    Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${Dashboard}'
