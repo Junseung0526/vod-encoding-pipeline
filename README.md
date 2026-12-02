@@ -13,7 +13,8 @@
 - 크레딧 절약을 위해 **스택은 삭제한 상태**. 발표 전날 [배포 가이드](docs/03-배포-가이드.md)대로 다시 배포 (약 12분)
 - 아키텍처 다이어그램: [PNG](docs/diagram/architecture.png) / [`docs/diagram/architecture.drawio`](docs/diagram/architecture.drawio) ([app.diagrams.net](https://app.diagrams.net)에서 열기)
 - 발표용 화면 캡처: [`docs/screenshots/`](docs/screenshots/README.md) (15장)
-- 남은 일: 슬라이드, 시연 녹화 → [05-할일](docs/05-할일.md)
+- 발표 슬라이드: [`docs/slides/발표자료.pdf`](docs/slides/발표자료.pdf) (본편 14장 + 부록 14장)
+- 남은 일: 시연 녹화, 발표 전날 재배포·리허설 → [05-할일](docs/05-할일.md)
 
 ## 이어서 작업하는 사람(또는 AI)에게
 
@@ -34,7 +35,7 @@
 | [docs/01-과제-요구사항.md](docs/01-과제-요구사항.md) | 평가 비율, 마감, 필수 조건, 채점표 |
 | [docs/02-아키텍처.md](docs/02-아키텍처.md) | 서비스 15개와 쓰는 이유, 동작 흐름, 다이어그램 열기·내보내기 |
 | [docs/03-배포-가이드.md](docs/03-배포-가이드.md) | 배포, 켜두기/삭제 기준, 템플릿 수정 시 주의점, 문제 해결 |
-| [docs/04-시연-시나리오.md](docs/04-시연-시나리오.md) | 발표 시연 순서와 대본, 예상 질문 |
+| [docs/04-시연-시나리오.md](docs/04-시연-시나리오.md) | 발표 순서(슬라이드 기준)와 시연 순서, 예상 질문 |
 | [docs/05-할일.md](docs/05-할일.md) | 현재 상태와 남은 작업 |
 | [docs/06-테스트-기록.md](docs/06-테스트-기록.md) | 로컬·실제 환경 테스트 결과, 배포 중 만난 샌드박스 문제와 해결 |
 | [docs/slides/발표자료.pdf](docs/slides/발표자료.pdf) | 발표 슬라이드 본편 14장 + 부록(실제 화면 14장) (다시 만들기: `sh docs/slides/render.sh`) |
