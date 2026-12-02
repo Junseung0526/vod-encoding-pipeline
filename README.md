@@ -37,16 +37,21 @@
 | [docs/04-시연-시나리오.md](docs/04-시연-시나리오.md) | 발표 시연 순서와 대본, 예상 질문 |
 | [docs/05-할일.md](docs/05-할일.md) | 현재 상태와 남은 작업 |
 | [docs/06-테스트-기록.md](docs/06-테스트-기록.md) | 로컬·실제 환경 테스트 결과, 배포 중 만난 샌드박스 문제와 해결 |
+| [docs/slides/발표자료.pdf](docs/slides/발표자료.pdf) | 발표 슬라이드 14장 (다시 만들기: `sh docs/slides/render.sh`) |
 
 ## 파일
 
 ```
 vod-encoding-pipeline/
-├── template.yaml   # 인프라 + 코드 전체 (CloudFormation, 이 파일 하나로 배포)
-├── tests/          # 로직 테스트(MySQL+moto), 배포 환경 업로드 스크립트
-├── docs/diagram/   # 아키텍처 다이어그램 (.drawio, .png, 생성 스크립트 gen.py/render.sh)
+├── template.yaml        # 인프라 + 코드 전체 (CloudFormation, 이 파일 하나로 배포)
 ├── README.md
-└── docs/
+├── tests/               # 로직·HLS 테스트, 업로드 스크립트
+│   └── media/           # 테스트 영상 생성 스크립트 (영상 파일은 git 제외)
+└── docs/                # 01~06 문서
+    ├── diagram/         # 아키텍처 다이어그램 (.drawio, .png, gen.py/render.sh)
+    ├── screenshots/     # 발표용 화면 캡처 15장 (README에 목록)
+    └── slides/          # 발표 슬라이드 (slides.html → 발표자료.pdf, render.sh)
+                         #   대본.txt는 로컬 전용 (git 제외)
 ```
 
 ## 한 줄 배포
