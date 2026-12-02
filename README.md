@@ -37,7 +37,7 @@
 | [docs/04-시연-시나리오.md](docs/04-시연-시나리오.md) | 발표 시연 순서와 대본, 예상 질문 |
 | [docs/05-할일.md](docs/05-할일.md) | 현재 상태와 남은 작업 |
 | [docs/06-테스트-기록.md](docs/06-테스트-기록.md) | 로컬·실제 환경 테스트 결과, 배포 중 만난 샌드박스 문제와 해결 |
-| [docs/slides/발표자료.pdf](docs/slides/발표자료.pdf) | 발표 슬라이드 14장 (다시 만들기: `sh docs/slides/render.sh`) |
+| [docs/slides/발표자료.pdf](docs/slides/발표자료.pdf) | 발표 슬라이드 본편 14장 + 부록(실제 화면 15장) (다시 만들기: `sh docs/slides/render.sh`) |
 
 ## 파일
 
