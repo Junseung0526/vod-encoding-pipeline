@@ -10,6 +10,7 @@ docker run -d --rm --name vodmysql -e MYSQL_ROOT_PASSWORD=pw -e MYSQL_DATABASE=v
   -e MYSQL_USER=vodadmin -e MYSQL_PASSWORD=testpass1 -p 13306:3306 mysql:8.0
 until docker exec vodmysql mysqladmin ping -uroot -ppw --silent; do sleep 2; done; sleep 3
 .venv/bin/python tests/test_logic.py      # → all tests ok
+python3 tests/test_hls.py                # HLS 출력 (로컬 ffmpeg 필요) → hls test ok
 .venv/bin/cfn-lint template.yaml          # 오류 0, 경고 W1011(DB 비밀번호 파라미터)은 의도된 것
 docker stop vodmysql
 ```
