@@ -1,223 +1,218 @@
 <!doctype html>
-<!-- 발표 슬라이드. 주장-근거(assertion-evidence) 방식: 제목은 결론 한 문장, 본문은 근거(그림·숫자)만.
+<!-- 발표 슬라이드. 참고: 토스 앱/SLASH 톤 (흰 배경, 굵은 한글 제목, 연회색 둥근 카드, 파란색 하나만 강조, "~요" 말투)
+     + assertion-evidence (제목은 결론 한 문장, 본문은 근거). 자세한 설명은 대본(대본.txt, git 제외)에.
      PDF 만들기: sh docs/slides/render.sh -->
 <html lang="ko"><head><meta charset="utf-8">
 <style>
 @page{size:1920px 1080px;margin:0}
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--ink:#16191f;--sub:#5f6b7a;--line:#e3e6ea;--navy:#0f1b2d;--blue:#0972d3;--org:#d86613;--ok:#037f0c;--bg:#f4f5f7}
-body{font-family:"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.s{width:1920px;height:1080px;padding:84px 110px 70px;position:relative;overflow:hidden;page-break-after:always;background:#fff;display:flex;flex-direction:column}
-.k{font-size:24px;font-weight:700;color:var(--blue);letter-spacing:.02em;margin-bottom:14px}
-h1{font-size:56px;line-height:1.25;font-weight:800;letter-spacing:-.02em;max-width:1600px}
-h1 em{font-style:normal;color:var(--blue)}
-.ev{flex:1;display:flex;gap:56px;align-items:center;justify-content:center;margin-top:44px;min-height:0}
-.f{position:absolute;left:110px;right:110px;bottom:34px;display:flex;justify-content:space-between;font-size:18px;color:#9aa4b1}
-img.sh{border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(15,27,45,.08);display:block}
-.cap{font-size:24px;color:var(--sub);margin-top:16px;text-align:center}
-.big{font-size:120px;font-weight:800;letter-spacing:-.03em;line-height:1}
-.unit{font-size:40px;font-weight:700;color:var(--sub);margin-left:6px}
-.lbl{font-size:28px;color:var(--sub);margin-top:14px}
-table{border-collapse:collapse;font-size:30px;width:100%}
-th{text-align:left;font-size:24px;color:var(--sub);font-weight:600;padding:0 24px 16px;border-bottom:2px solid var(--ink)}
-td{padding:22px 24px;border-bottom:1px solid var(--line);vertical-align:top}
-td b{font-weight:800}
-.tag{display:inline-block;font-size:22px;font-weight:700;padding:4px 14px;border-radius:999px;background:#e8f2fc;color:var(--blue)}
-.crop{overflow:hidden;position:relative;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(15,27,45,.08);background:#fff}
-.crop img{position:absolute}
-.tl{display:flex;flex-direction:column;gap:0;font-size:30px}
-.tl div{display:grid;grid-template-columns:170px 28px 1fr;align-items:start;padding:14px 0}
-.tl time{font-family:"SF Mono",Menlo,monospace;font-size:26px;color:var(--sub);padding-top:4px}
-.tl i{width:16px;height:16px;border-radius:50%;background:var(--blue);margin-top:12px}
-.tl i.r{background:#d91515}.tl i.g{background:var(--ok)}
-.hl{background:#fff4e5}
-/* 표지·마지막 */
-.cover{background:var(--navy);color:#fff;justify-content:center}
-.cover h1{font-size:84px;max-width:1500px}
-.cover .k{color:#8fc1f5;font-size:30px}
-.cover p{font-size:34px;color:#c3cad4;margin-top:36px;line-height:1.5}
-.cover .f{color:#6d7a8c}
-.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;width:100%}
-.grid div{border:1px solid var(--line);border-radius:12px;padding:22px 22px 20px;font-size:26px;font-weight:700;background:#fff}
-.grid div span{display:block;font-size:20px;font-weight:500;color:var(--sub);margin-top:8px}
-.grid .c1{border-top:6px solid #8c4fff}.grid .c2{border-top:6px solid var(--org)}.grid .c3{border-top:6px solid #7aa116}.grid .c4{border-top:6px solid #e7157b}.grid .c5{border-top:6px solid #c925d1}
+:root{--t1:#191f28;--t2:#4e5968;--t3:#8b95a1;--bl:#3182f6;--bl2:#e8f3ff;--g:#f2f4f6;--g2:#e5e8eb;--red:#f04452;--grn:#03b26c}
+body{font-family:"Apple SD Gothic Neo","Pretendard",sans-serif;color:var(--t1);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.s{width:1920px;height:1080px;padding:110px 140px 90px;position:relative;overflow:hidden;page-break-after:always;background:#fff;display:flex;flex-direction:column}
+.k{font-size:28px;font-weight:700;color:var(--bl);margin-bottom:20px}
+h1{font-size:68px;line-height:1.3;font-weight:800;letter-spacing:-.03em}
+h1 .b{color:var(--bl)}
+.sub{font-size:32px;color:var(--t2);margin-top:24px;line-height:1.5;font-weight:500}
+.ev{flex:1;display:flex;flex-wrap:nowrap;gap:28px;align-items:center;min-height:0;margin-top:56px}
+.n{position:absolute;right:140px;bottom:56px;font-size:22px;color:var(--t3);font-weight:600}
+.box{background:var(--g);border-radius:32px;padding:40px;display:flex;align-items:center;justify-content:center}
+.box img{display:block;border-radius:14px}
+.ev>.card{align-self:stretch;margin:auto 0}
+.card{background:var(--g);border-radius:28px;padding:44px 44px 40px;flex:1}
+.card .v{font-size:96px;font-weight:800;letter-spacing:-.04em;line-height:1}
+.card .v small{font-size:44px;font-weight:700;color:var(--t2);margin-left:6px}
+.card .l{font-size:30px;color:var(--t2);margin-top:20px;font-weight:600;line-height:1.4}
+.card .h{font-size:40px;font-weight:800;letter-spacing:-.02em}
+.card .d{font-size:28px;color:var(--t2);margin-top:14px;line-height:1.45;font-weight:500}
+.card.on{background:var(--bl2)}.card.on .v,.card.on .h{color:var(--bl)}
+.chip{display:inline-block;font-size:24px;font-weight:700;color:var(--t3);margin-bottom:22px}
+.cap{font-size:28px;color:var(--t2);font-weight:600;margin-top:22px;text-align:center}
+.cap b{color:var(--t1)}
+.list{display:flex;flex-direction:column;gap:18px;width:100%}
+.li{display:grid;grid-template-columns:380px 60px 1fr;align-items:center;background:var(--g);border-radius:24px;padding:30px 40px;font-size:34px;font-weight:700}
+.li .x{color:var(--t3);text-decoration:line-through;font-weight:600}
+.li .ar{color:var(--t3);font-weight:400}
+.svc{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;width:100%}
+.svc div{background:var(--g);border-radius:22px;padding:28px 28px 26px;font-size:30px;font-weight:800;letter-spacing:-.01em}
+.svc div span{display:block;font-size:22px;font-weight:600;color:var(--t3);margin-top:8px}
+.crop{overflow:hidden;position:relative;border-radius:14px;background:#fff}
+.crop img{position:absolute;border-radius:0}
+.cover{justify-content:center}
+.cover h1{font-size:96px}
 </style></head><body>
 
-<!-- 1 표지 -->
+<!-- 1 -->
 <section class="s cover">
   <div class="k">클라우드컴퓨팅 기말 프로젝트</div>
-  <h1>업로드가 몰려도 스스로 늘어나는<br>VOD 인코딩 파이프라인</h1>
-  <p>영상을 올리면 720p·480p·360p와 HLS로 변환해서 바로 재생<br>AWS 서비스 15개 · CloudFormation 템플릿 1개</p>
-  <div class="f"><span>github.com/Junseung0526/vod-encoding-pipeline</span><span>2026</span></div>
+  <h1>VOD 인코딩 파이프라인</h1>
+  <p class="sub" style="font-size:40px">영상이 몰리면 알아서 늘어나고,<br>서버가 죽어도 이어서 처리해요</p>
+  <div class="n" style="left:140px;right:auto">github.com/Junseung0526/vod-encoding-pipeline</div>
 </section>
 
-<!-- 2 문제 -->
+<!-- 2 -->
 <section class="s">
   <div class="k">문제</div>
-  <h1>인코딩 서버가 1대뿐이면 업로드가 몰릴 때 <em>뒤 사람은 10분 넘게</em> 기다린다</h1>
-  <div class="ev" style="gap:140px">
-    <div style="text-align:center"><div class="big">47<span class="unit">초</span></div><div class="lbl">1080p 20초 영상 1개 변환<br>(t3.small, 실측)</div></div>
-    <div style="font-size:80px;color:#c4cbd4">×</div>
-    <div style="text-align:center"><div class="big">16<span class="unit">개</span></div><div class="lbl">동시에 올라온 영상<br>(부하 테스트)</div></div>
-    <div style="font-size:80px;color:#c4cbd4">=</div>
-    <div style="text-align:center"><div class="big" style="color:#d91515">12.5<span class="unit">분</span></div><div class="lbl">서버 1대일 때<br>마지막 영상 대기 시간</div></div>
+  <h1>서버가 1대면, 마지막 영상은<br><span class="b">12분 넘게</span> 기다려야 해요</h1>
+  <div class="ev">
+    <div class="card"><div class="chip">실측</div><div class="v">47<small>초</small></div><div class="l">1080p 영상 1개를<br>720·480·360p로 변환</div></div>
+    <div class="card"><div class="chip">부하 테스트</div><div class="v">16<small>개</small></div><div class="l">한꺼번에<br>올라온 영상</div></div>
+    <div class="card on"><div class="chip">서버 1대일 때</div><div class="v">12.5<small>분</small></div><div class="l">마지막 영상이<br>기다리는 시간</div></div>
   </div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>2</span></div>
+  <div class="n">2</div>
 </section>
 
-<!-- 3 아키텍처 -->
-<section class="s" style="padding-bottom:50px">
-  <div class="k">설계</div>
-  <h1>받는 쪽(API)과 변환하는 쪽(워커)을 <em>RDS 작업 대기열</em>로 나눴다</h1>
-  <div class="ev" style="margin-top:24px"><img class="sh" src="../diagram/architecture.png" style="height:850px"></div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>3</span></div>
+<!-- 3 -->
+<section class="s">
+  <div class="k">해결 방법</div>
+  <h1>받는 일과 변환하는 일을<br><span class="b">작업 대기열</span>로 나눴어요</h1>
+  <div class="ev">
+    <div class="card"><div class="h">API 서버</div><div class="d">영상 정보를 받아<br>대기열에 넣고 바로 응답</div></div>
+    <div style="font-size:60px;color:var(--t3)">→</div>
+    <div class="card on"><div class="h">RDS 대기열</div><div class="d">한 작업은 한 워커만<br>5분 안에 못 끝내면 다시 대기</div></div>
+    <div style="font-size:60px;color:var(--t3)">→</div>
+    <div class="card"><div class="h">워커 1~4대</div><div class="d">하나씩 꺼내 ffmpeg으로 변환<br>바쁘면 자동으로 늘어남</div></div>
+  </div>
+  <div class="n">3</div>
 </section>
 
-<!-- 4 서비스 15개 -->
+<!-- 4 -->
+<section class="s" style="padding-top:80px">
+  <div class="k">아키텍처</div>
+  <div class="ev" style="margin-top:6px;justify-content:center"><div class="box" style="padding:24px"><img src="../diagram/architecture.png" style="height:820px"></div></div>
+  <div class="n">4</div>
+</section>
+
+<!-- 5 -->
 <section class="s">
   <div class="k">구성</div>
-  <h1>서비스 15개를 <em>template.yaml 파일 하나</em>로 12분 만에 배포한다</h1>
-  <div class="ev" style="flex-direction:column;gap:18px">
-    <div class="grid">
-      <div class="c1">CloudFront<span>HTTPS 주소 하나</span></div>
-      <div class="c1">ALB<span>API 앞단·헬스체크</span></div>
-      <div class="c1">VPC<span>AZ 2곳·보안 그룹 4개</span></div>
-      <div class="c2">EC2<span>API·ffmpeg 워커</span></div>
-      <div class="c2">Auto Scaling<span>워커 1~4대</span></div>
-      <div class="c2">Lambda<span>업로드 검증</span></div>
-      <div class="c3">S3<span>원본·결과물·화면</span></div>
-      <div class="c3">S3 Glacier<span>원본 보관</span></div>
-      <div class="c5">RDS MySQL<span>작업 대기열</span></div>
-      <div class="c4">SNS<span>메일 알림</span></div>
-      <div class="c4">CloudWatch<span>지표·알람</span></div>
-      <div class="c4">CloudTrail<span>감사 기록</span></div>
-      <div class="c4">CloudFormation<span>전체 자동 배포</span></div>
-      <div class="c4">Systems Manager<span>최신 AMI 조회</span></div>
-      <div style="border-top:6px solid #dd344c">IAM<span>필요한 권한만</span></div>
+  <h1>AWS 서비스 15개를<br><span class="b">파일 하나</span>로 12분 만에 배포해요</h1>
+  <div class="ev">
+    <div class="svc">
+      <div>CloudFront<span>HTTPS 주소 하나</span></div>
+      <div>ALB<span>API 앞단</span></div>
+      <div>VPC<span>AZ 2곳</span></div>
+      <div>EC2<span>API · 워커</span></div>
+      <div>Auto Scaling<span>워커 1~4대</span></div>
+      <div>Lambda<span>업로드 검증</span></div>
+      <div>S3<span>원본 · 결과물</span></div>
+      <div>S3 Glacier<span>원본 보관</span></div>
+      <div style="background:var(--bl2);color:var(--bl)">RDS MySQL<span>작업 대기열</span></div>
+      <div>SNS<span>메일 알림</span></div>
+      <div>CloudWatch<span>지표 · 알람</span></div>
+      <div>CloudTrail<span>감사 기록</span></div>
+      <div style="background:var(--bl2);color:var(--bl)">CloudFormation<span>전체 자동 배포</span></div>
+      <div>Systems Manager<span>최신 AMI</span></div>
+      <div>IAM<span>필요한 권한만</span></div>
     </div>
-    <div class="cap" style="margin-top:22px">실제 배포 결과: 리소스 41개 CREATE_COMPLETE</div>
   </div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>4</span></div>
+  <div class="n">5</div>
 </section>
 
-<!-- 5 샌드박스 제약 -->
+<!-- 6 -->
 <section class="s">
   <div class="k">제약</div>
-  <h1>실습 환경에서 막힌 서비스는 <em>직접 같은 기능을 만들어</em> 대신했다</h1>
-  <div class="ev" style="align-items:flex-start;margin-top:56px">
-    <table>
-      <tr><th style="width:24%">보통 쓰는 것</th><th style="width:30%">막힌 이유</th><th>대신 만든 것</th></tr>
-      <tr><td><b>SQS</b> 대기열</td><td>샌드박스에서 사용 불가</td><td><b>RDS MySQL</b> + <code>SKIP LOCKED</code> · 5분 임대 · 3회 재시도</td></tr>
-      <tr><td><b>API Gateway</b></td><td>샌드박스에서 사용 불가</td><td><b>ALB + EC2</b> API 서버 (Auto Scaling 1~2대)</td></tr>
-      <tr><td><b>DynamoDB</b></td><td>역할에 S3 권한만 있음</td><td>RDS (DB 비밀번호 + 보안 그룹으로 접근)</td></tr>
-      <tr><td>워커 종료 API</td><td>EC2 종료 권한 없음</td><td>DB에 종료 요청 → 워커가 <b>5초 안에 스스로 종료</b></td></tr>
-      <tr><td>코드로 메일 보내기</td><td>SNS Publish 권한 없음</td><td><b>S3 이벤트 · 알람 · ASG → SNS</b> 서비스끼리 연결</td></tr>
-    </table>
-  </div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>5</span></div>
-</section>
-
-<!-- 6 업로드 검증 -->
-<section class="s">
-  <div class="k">① 업로드 · ② 검증</div>
-  <h1>영상은 S3로 바로 올라가고, <em>Lambda가 진짜 영상인지</em> 검사한다</h1>
-  <div class="ev" style="flex-direction:column;gap:40px">
-    <img class="sh" src="../screenshots/11-Lambda-S3트리거.png" style="width:1500px">
-    <div style="display:flex;gap:60px;font-size:30px">
-      <div><span class="tag">서명 URL</span>&nbsp; 100MB 이하 · video/* 만 허용</div>
-      <div><span class="tag">매직 바이트</span>&nbsp; 확장자만 .mp4인 텍스트 파일 → <b style="color:#d91515">실패 처리</b></div>
+  <h1>실습 환경에서 막힌 서비스는<br><span class="b">직접 만들어서</span> 대신했어요</h1>
+  <div class="ev">
+    <div class="list">
+      <div class="li"><span class="x">SQS</span><span class="ar">→</span><span>RDS 대기열 · 5분 임대 · 3번 재시도</span></div>
+      <div class="li"><span class="x">API Gateway</span><span class="ar">→</span><span>ALB + EC2 API 서버</span></div>
+      <div class="li"><span class="x">EC2 종료 권한</span><span class="ar">→</span><span>DB에 종료 요청, 워커가 스스로 종료</span></div>
+      <div class="li"><span class="x">SNS 발송 권한</span><span class="ar">→</span><span>S3 이벤트 · 알람 · ASG를 SNS에 직접 연결</span></div>
     </div>
   </div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>6</span></div>
+  <div class="n">6</div>
 </section>
 
-<!-- 7 HLS -->
+<!-- 7 -->
 <section class="s">
-  <div class="k">③ 인코딩 · ⑥ 재생</div>
-  <h1>HLS로 만들어서 <em>네트워크 속도에 맞게 화질이 자동으로</em> 바뀐다</h1>
-  <div class="ev" style="gap:40px">
-    <div><img class="sh" src="../screenshots/02-HLS-720p.png" style="width:810px"><div class="cap"><b style="color:var(--ink)">720p</b> · 동심원이 선명함</div></div>
-    <div><img class="sh" src="../screenshots/03-HLS-360p.png" style="width:810px"><div class="cap"><b style="color:var(--ink)">360p</b> · 물결무늬가 생김</div></div>
+  <div class="k">업로드 · 검증</div>
+  <h1>확장자만 바꾼 가짜 영상은<br><span class="b">Lambda가</span> 걸러내요</h1>
+  <div class="ev">
+    <div class="card"><div class="h">S3로 바로 업로드</div><div class="d">서명된 주소로 올려서<br>큰 파일이 서버를 안 거쳐요</div></div>
+    <div class="card"><div class="h">100MB · 영상만</div><div class="d">크기와 형식을<br>서명 조건으로 제한해요</div></div>
+    <div class="card on"><div class="h">진짜 영상인지</div><div class="d">파일 앞부분 바이트를 보고<br>아니면 바로 실패 처리해요</div></div>
   </div>
-  <div class="cap" style="margin-bottom:20px">mp4를 다시 인코딩하지 않고 4초 조각으로 잘라서 변환 시간은 거의 그대로</div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>7</span></div>
+  <div class="n">7</div>
 </section>
 
-<!-- 8 오토스케일링 -->
+<!-- 8 -->
 <section class="s">
-  <div class="k">④ 자동 확장</div>
-  <h1>작업이 몰리자 워커가 <em>1대 → 2대 → 4대</em>로 자동으로 늘었다</h1>
-  <div class="ev" style="gap:64px">
-    <img class="sh" src="../screenshots/14-AutoScaling-활동기록.png" style="width:1060px">
-    <div class="tl" style="width:520px">
-      <div><time>업로드</time><i></i><span>무거운 영상 16개</span></div>
-      <div><time>22:31:48</time><i></i><span>CPU 50% 넘음<br><b>1 → 2대</b></span></div>
-      <div><time>22:33:48</time><i></i><span>계속 바쁨<br><b>2 → 4대</b></span></div>
-      <div><time>결과</time><i class="g"></i><span>16개 전부 완료<br>영상당 46~50초</span></div>
-    </div>
+  <div class="k">HLS 재생</div>
+  <h1>인터넷이 느려지면<br>화질이 <span class="b">알아서</span> 내려가요</h1>
+  <div class="ev" style="margin-top:44px">
+    <div style="flex:1"><div class="box" style="padding:24px"><img src="../screenshots/02-HLS-720p.png" style="width:100%"></div><div class="cap"><b>720p</b> · 무늬가 선명해요</div></div>
+    <div style="flex:1"><div class="box" style="padding:24px"><img src="../screenshots/03-HLS-360p.png" style="width:100%"></div><div class="cap"><b>360p</b> · 물결무늬가 생겨요</div></div>
   </div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>8</span></div>
+  <div class="n">8</div>
 </section>
 
-<!-- 9 장애 복구 -->
+<!-- 9 -->
 <section class="s">
-  <div class="k">⑤ 장애 대응</div>
-  <h1>인코딩 도중 워커가 죽어도 <em>5분 뒤 다른 워커가 이어받아</em> 끝낸다</h1>
-  <div class="ev" style="gap:64px;align-items:center">
-    <div style="display:flex;flex-direction:column;gap:22px">
-      <div class="crop" style="width:1100px;height:229px"><img src="../screenshots/15-관리화면-워커4대-장애복구.png" style="width:2000px;left:-237px;top:-1001px"><div style="position:absolute;left:0;right:0;top:79px;height:76px;border:3px solid var(--org);border-radius:6px"></div></div>
-      <div class="cap" style="margin-top:0">heavy-12: <b style="color:var(--ink)">시도 2</b> · 새 워커가 46초 만에 완료</div>
-    </div>
-    <div class="tl" style="width:580px">
-      <div><time>도중</time><i class="r"></i><span>변환 중이던 워커 종료</span></div>
-      <div><time>22:36:32</time><i></i><span>Auto Scaling이 감지·제거</span></div>
-      <div><time>22:36:34</time><i></i><span>새 워커 자동 생성 (2초 뒤)</span></div>
-      <div><time>+5분</time><i></i><span>작업 임대 만료 → 대기열로</span></div>
-      <div><time>22:40:14</time><i class="g"></i><span><b>다른 워커가 완료</b></span></div>
-    </div>
+  <div class="k">자동 확장</div>
+  <h1>일이 몰리자 워커가<br><span class="b">1대에서 4대로</span> 늘었어요</h1>
+  <div class="ev">
+    <div class="card"><div class="chip">시작</div><div class="v">1<small>대</small></div><div class="l">무거운 영상 16개 업로드</div></div>
+    <div class="card"><div class="chip">22:31</div><div class="v">2<small>대</small></div><div class="l">CPU 50%를 넘어서 추가</div></div>
+    <div class="card on"><div class="chip">22:33</div><div class="v">4<small>대</small></div><div class="l">계속 바빠서 최대로</div></div>
   </div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>9</span></div>
+  <div class="cap" style="text-align:left">16개 모두 완료 · 영상당 46~50초</div>
+  <div class="n">9</div>
 </section>
 
-<!-- 10 보안·비용 -->
+<!-- 10 -->
+<section class="s">
+  <div class="k">장애 대응</div>
+  <h1>변환 중에 워커를 꺼도<br>작업은 <span class="b">끝까지</span> 처리돼요</h1>
+  <div class="ev"><div style="display:flex;gap:28px;align-items:stretch;width:100%">
+    <div class="card"><div class="chip">도중</div><div class="h" style="color:var(--red)">워커 종료</div><div class="d">heavy-12를 변환하던<br>워커를 일부러 껐어요</div></div>
+    <div class="card"><div class="chip">2초 뒤</div><div class="h">새 워커</div><div class="d">Auto Scaling이<br>바로 새로 띄워요</div></div>
+    <div class="card"><div class="chip">5분 뒤</div><div class="h">다시 대기열로</div><div class="d">임대가 끝나서<br>작업이 풀려나요</div></div>
+    <div class="card on"><div class="chip" style="color:var(--bl)">22:40</div><div class="h">완료</div><div class="d">다른 워커가 2번째<br>시도로 끝냈어요</div></div>
+  </div></div>
+  <div class="n">10</div>
+</section>
+
+<!-- 11 -->
 <section class="s">
   <div class="k">보안 · 비용</div>
-  <h1>원본은 <em>밖에서 못 보게</em> 막고, 하루 뒤 <em>Glacier</em>로 옮겨 싸게 보관한다</h1>
-  <div class="ev" style="flex-direction:column;gap:26px;margin-top:30px">
-    <img class="sh" src="../screenshots/09-CloudFront-경로별-동작.png" style="width:1250px">
-    <img class="sh" src="../screenshots/12-S3-수명주기-Glacier.png" style="width:1250px">
-    <div style="display:flex;gap:56px;font-size:28px;margin-top:14px">
-      <div><span class="tag">OAC</span>&nbsp; S3는 CloudFront로만 열림, <code>uploads/</code> 직접 요청은 403</div>
-      <div><span class="tag">보안 그룹</span>&nbsp; DB는 인터넷 비공개, 워커는 들어오는 연결 0</div>
-    </div>
+  <h1>원본은 <span class="b">잠가두고</span>,<br>하루 뒤 싼 저장소로 옮겨요</h1>
+  <div class="ev">
+    <div class="card"><div class="v">403</div><div class="l">원본 주소로 직접 요청하면<br>거부돼요 (CloudFront OAC)</div></div>
+    <div class="card"><div class="v">0<small>개</small></div><div class="l">워커로 들어오는 연결<br>(보안 그룹)</div></div>
+    <div class="card on"><div class="v">1<small>일</small></div><div class="l">지나면 원본을 Glacier로<br>옮겨요 (S3 수명 주기)</div></div>
   </div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>10</span></div>
+  <div class="n">11</div>
 </section>
 
-<!-- 11 결과 -->
+<!-- 12 -->
+<section class="s cover">
+  <div class="k">시연</div>
+  <h1>직접 보여드릴게요</h1>
+  <p class="sub">업로드 → 워커 증가 → HLS 재생 → 워커 종료 → 메일</p>
+  <div class="n">12</div>
+</section>
+
+<!-- 13 -->
 <section class="s">
   <div class="k">결과</div>
-  <h1>실제 AWS에 배포해서 <em>설계한 기능을 전부</em> 확인했다</h1>
-  <div class="ev" style="align-items:flex-start;margin-top:50px">
-    <table>
-      <tr><th style="width:30%">확인한 것</th><th>결과</th></tr>
-      <tr><td>배포</td><td>약 12분 · 리소스 41개 CREATE_COMPLETE</td></tr>
-      <tr><td>인코딩 + HLS</td><td>영상 4종 전부 완료 (16~46초) · 720p↔360p 전환</td></tr>
-      <tr><td>가짜 영상 거부</td><td>FAILED "영상 파일이 아님"</td></tr>
-      <tr><td>자동 확장</td><td>1 → 2 → 4대 · 16개 전부 완료</td></tr>
-      <tr><td>장애 복구</td><td>죽은 워커 2초 만에 교체 · 작업은 2번째 시도로 완료</td></tr>
-      <tr><td>원본 비공개</td><td>CloudFront로 <code>uploads/</code> 요청 시 403</td></tr>
-    </table>
+  <h1>실제 AWS에서 <span class="b">전부</span> 확인했어요</h1>
+  <div class="ev">
+    <div class="list">
+      <div class="li" style="grid-template-columns:380px 1fr"><span style="color:var(--t2)">배포</span><span>12분 · 리소스 41개</span></div>
+      <div class="li" style="grid-template-columns:380px 1fr"><span style="color:var(--t2)">인코딩 + HLS</span><span>영상당 16~50초 · 720p ↔ 360p 전환</span></div>
+      <div class="li" style="grid-template-columns:380px 1fr"><span style="color:var(--t2)">가짜 영상</span><span>바로 실패 처리</span></div>
+      <div class="li" style="grid-template-columns:380px 1fr"><span style="color:var(--t2)">자동 확장</span><span>1 → 2 → 4대</span></div>
+      <div class="li" style="grid-template-columns:380px 1fr"><span style="color:var(--t2)">장애 복구</span><span>2초 만에 교체 · 작업은 이어서 완료</span></div>
+    </div>
   </div>
-  <div class="f"><span>VOD Encoding Pipeline</span><span>11</span></div>
+  <div class="n">13</div>
 </section>
 
-<!-- 12 마무리 -->
+<!-- 14 -->
 <section class="s cover">
-  <div class="k">정리</div>
-  <h1>대기열로 나누고, 자동으로 늘리고,<br>죽어도 이어서 처리한다</h1>
-  <p>CloudFormation 파일 하나로 언제든 똑같이 다시 만들 수 있습니다<br><br>질문 받겠습니다</p>
-  <div class="f"><span>github.com/Junseung0526/vod-encoding-pipeline</span><span>12</span></div>
+  <h1>감사합니다</h1>
+  <p class="sub">질문 받을게요</p>
+  <div class="n" style="left:140px;right:auto">github.com/Junseung0526/vod-encoding-pipeline</div>
 </section>
 
 </body></html>
