@@ -245,19 +245,22 @@ Resources:
       Topics: [!Ref AlertTopic]
       PolicyDocument:
         Statement:
-          - Effect: Allow
+          - Sid: S3Publish
+            Effect: Allow
             Principal: { Service: s3.amazonaws.com }
             Action: sns:Publish
             Resource: !Ref AlertTopic
             Condition:
               ArnLike: { 'aws:SourceArn': !Sub 'arn:aws:s3:::${AWS::StackName}-media-${AWS::AccountId}' }
               StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
-          - Effect: Allow
+          - Sid: CloudWatchPublish
+            Effect: Allow
             Principal: { Service: cloudwatch.amazonaws.com }
             Action: sns:Publish
             Resource: !Ref AlertTopic
             Condition: { StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId } }
-          - Effect: Allow
+          - Sid: AccountAccess
+            Effect: Allow
             Principal: { AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root' }
             Action: [sns:Publish, sns:Subscribe, sns:GetTopicAttributes]
             Resource: !Ref AlertTopic
