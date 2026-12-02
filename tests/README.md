@@ -23,3 +23,18 @@ python3 tests/upload.py https://<SiteUrl> /path/video.mp4 name.mp4
 ```
 
 부하 테스트: `ffmpeg -f lavfi -i "testsrc2=duration=30:size=1920x1080:rate=30,noise=alls=30:allf=t" -f lavfi -i sine=duration=30 -c:v libx264 -preset ultrafast -crf 35 -pix_fmt yuv420p -c:a aac -shortest heavy.mp4`로 만든 영상을 10번 올리면 약 4~6분 뒤 워커가 4대까지 는다.
+
+## 테스트 영상
+
+`sh tests/media/make_samples.sh` → `tests/media/`에 영상 6개 생성 (ffmpeg 필요, 약 1분, git에는 안 올라감)
+
+| 파일 | 용도 |
+|---|---|
+| `01-zoneplate.mp4` | 동심원 줄무늬. 낮은 화질에서 물결무늬가 생겨 **화질 차이가 가장 잘 보임** (HLS 화질 전환 시연용) |
+| `02-mandelbrot.mp4` | 프랙탈 확대. 가는 경계선이 360p에서 흐려짐 |
+| `03-life.mp4` | 1픽셀 점 패턴. 720p에선 점, 360p에선 뭉개짐 |
+| `04-vertical.mp4` | 세로 영상(1080x1920). 비율 유지 확인 |
+| `05-heavy.mp4` | 노이즈 영상(약 70MB). 인코딩이 오래 걸려 오토스케일링 테스트용 |
+| `06-not-a-video.mp4` | 확장자만 mp4인 글자 파일. 실패(FAILED) 처리·실패 메일 확인용 |
+
+업로드: `python3 tests/upload.py https://<SiteUrl> tests/media/01-zoneplate.mp4 01-zoneplate.mp4` (또는 관리 화면에 끌어다 놓기)
