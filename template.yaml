@@ -542,13 +542,13 @@ Resources:
                             'ON DUPLICATE KEY UPDATE cpu = VALUES(cpu), job = VALUES(job), seen = VALUES(seen)', (ID, cpu, CURRENT['job']))
                         if sql('SELECT kill_req FROM workers WHERE id = %s AND kill_req = 1', (ID,)):
                             sql('DELETE FROM workers WHERE id = %s', (ID,))
-                            log('\U0001f480 \uc6cc\ucee4 %s \uc885\ub8cc (\uc7a5\uc560 \ud14c\uc2a4\ud2b8)' % ID)
+                            log('\uc6cc\ucee4 %s \uc885\ub8cc (\uc7a5\uc560 \ud14c\uc2a4\ud2b8)' % ID)
                             subprocess.run(['shutdown', '-h', 'now'])
                     except Exception as e:
                         print(e)
             def main():
                 threading.Thread(target=heartbeat, daemon=True).start()
-                log('\U0001f7e2 \uc6cc\ucee4 %s \uc900\ube44 \uc644\ub8cc' % ID)
+                log('\uc6cc\ucee4 %s \uc900\ube44 \uc644\ub8cc' % ID)
                 while True:
                     try:
                         job = claim()
@@ -558,19 +558,18 @@ Resources:
                         CURRENT['job'] = jid
                         m = meta(jid)
                         if m and not m.get('valid'):
-                            sql('UPDATE jobs SET tries = %s WHERE id = %s', (MAX_TRIES, jid))
                             fail(jid, '\uc601\uc0c1 \ud30c\uc77c\uc774 \uc544\ub2d8 (\uc5c5\ub85c\ub4dc \uac80\uc99d \uc2e4\ud328)', True)
-                            log('\U0001f6ab %s \uc601\uc0c1 \ud30c\uc77c\uc774 \uc544\ub2c8\ub77c\uc11c \uc911\ub2e8' % jid); continue
+                            log('%s \uc601\uc0c1 \ud30c\uc77c\uc774 \uc544\ub2c8\ub77c\uc11c \uc911\ub2e8' % jid); continue
                         try:
                             encode(jid)
                         except Exception as e:
                             final = job['tries'] >= MAX_TRIES
                             fail(jid, str(e), final)
-                            log('\u26a0\ufe0f %s \uc2e4\ud328 (%s/%d\ud68c)%s' % (jid, job['tries'], MAX_TRIES, ' - \uc911\ub2e8' if final else ' - \uc7ac\uc2dc\ub3c4 \ub300\uae30'))
+                            log('%s \uc2e4\ud328 (%s/%d\ud68c)%s' % (jid, job['tries'], MAX_TRIES, ' - \uc911\ub2e8' if final else ' - \uc7ac\uc2dc\ub3c4 \ub300\uae30'))
                             continue
                         sec = int(time.time() - t0)
                         sql("UPDATE jobs SET status = 'DONE', seconds = %s, finished = UTC_TIMESTAMP() WHERE id = %s", (sec, jid))
-                        log('\u2705 %s \uc778\ucf54\ub529 \uc644\ub8cc (%d\ucd08, %s)' % (jid, sec, ID))
+                        log('%s \uc778\ucf54\ub529 \uc644\ub8cc (%d\ucd08, %s)' % (jid, sec, ID))
                     except Exception as e:
                         print(e); time.sleep(5)
                     finally:
