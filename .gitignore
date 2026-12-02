@@ -46,3 +46,6 @@ outputs/
 # 로그 / 임시 파일
 *.log
 tmp/
+
+# 발표 대본 (로컬 전용)
+docs/slides/대본*.txt
