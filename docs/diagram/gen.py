@@ -29,7 +29,7 @@ group(400,160,780,580,'group_vpc2','#8C4FFF','VPC 10.0.0.0/16 · 퍼블릭 서�
 alb=icon(440,250,'elastic_load_balancing','net','Application<br>Load Balancer<br>헬스체크 /api/health')
 group(580,190,300,170,'group_auto_scaling_group','#D86613','Auto Scaling 그룹 · API (t3.micro 1~2대)',dashed=1,center=True)
 a1=icon(640,250,'ec2','cmp','API 서버',48); a2=icon(770,250,'ec2','cmp','API 서버',48)
-wg=group(580,450,440,190,'group_auto_scaling_group','#D86613','Auto Scaling 그룹 · 인코딩 워커 (t3.small 1~4대, ffmpeg)',dashed=1,center=True)
+wg=group(580,450,440,190,'group_auto_scaling_group','#D86613','Auto Scaling 그룹 · 인코딩 워커 (t3.small 1~4대, ffmpeg·HLS)',dashed=1,center=True)
 w=[icon(610+i*105,515,'ec2','cmp','워커',48) for i in range(4)]
 db=icon(1060,290,'rds','db','RDS MySQL<br>작업 대기열<br>(SKIP LOCKED, 5분 임대)')
 vpc=icon(1105,655,'vpc','net','VPC',48)
@@ -44,10 +44,10 @@ iam=icon(1080,820,'identity_and_access_management','sec','IAM<br>기존 역할 �
 ssm=icon(1260,820,'systems_manager','mgt','Systems Manager<br>최신 AMI 조회')
 ct=icon(1440,820,'cloudtrail','mgt','CloudTrail<br>감사 로그 → S3')
 
-shape(1450,440,200,250,TXT+'fontSize=12;fillColor=#F7F7F7;strokeColor=#D5DBDB;spacing=8;','<b>흐름</b><br>① 사용자 → CloudFront<br>② 브라우저 → S3 직접 업로드<br>③ 워커가 RDS 대기열에서 작업 선점<br>④ S3 이벤트 → Lambda 검증<br>⑤ 워커 ffmpeg 변환 → S3<br>⑥ CloudFront로 재생<br><br><b>자동 확장</b>: CPU → CloudWatch → Auto Scaling<br><b>알림</b>: S3 이벤트 · 알람 · ASG → SNS → 메일')
+shape(1450,440,200,250,TXT+'fontSize=12;fillColor=#F7F7F7;strokeColor=#D5DBDB;spacing=8;','<b>흐름</b><br>① 사용자 → CloudFront<br>② 브라우저 → S3 직접 업로드<br>③ 워커가 RDS 대기열에서 작업 선점<br>④ S3 이벤트 → Lambda 검증<br>⑤ 워커 ffmpeg 변환<br>　720/480/360p + HLS → S3<br>⑥ CloudFront로 HLS 재생<br>　(화질 자동 전환)<br><br><b>자동 확장</b>: CPU → CloudWatch → Auto Scaling<br><b>알림</b>: S3 이벤트 · 알람 · ASG → SNS → 메일')
 edge(user,cf,'① 접속 (HTTPS)')
 edge(cf,alb,'/api/*')
-edge(cf,s3,'화면 · 결과물 재생 ⑥',extra='dashed=0;',pts=((252,140),(1322,140)))
+edge(cf,s3,'화면 · HLS 재생 ⑥',extra='dashed=0;',pts=((252,140),(1322,140)))
 edge(user,s3,'② 서명 URL로 S3에 직접 업로드 (100MB, video/*)',extra='dashed=1;strokeColor=#7AA116;fontColor=#3F6D0B;',pts=((72,80),(1340,80)))
 edge(alb,a1,'')
 edge(a2,db,'작업 등록 (QUEUED)',extra='entryX=0.5;entryY=0;',pts=((1092,274),))
