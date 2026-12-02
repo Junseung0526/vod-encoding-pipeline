@@ -4,23 +4,23 @@ Description: VOD Encoding Pipeline - CloudFront -> ALB API tier -> RDS job queue
 Parameters:
   AlertEmail:
     Type: String
-    Description: 인코딩 완료/실패, 워커 증감 알림을 받을 이메일 (배포 후 확인 메일에서 Confirm 눌러야 함)
+    Description: Email for encode done/failed and worker scaling alerts (click Confirm in the subscription email after deploy)
   DbPassword:
     Type: String
     NoEcho: true
     MinLength: 8
     MaxLength: 41
     AllowedPattern: '[A-Za-z0-9]+'
-    ConstraintDescription: 영문과 숫자만 8자 이상
-    Description: RDS(MySQL) 관리자 비밀번호 (영문/숫자 8자 이상)
+    ConstraintDescription: letters and digits only, 8+ characters
+    Description: RDS (MySQL) master password, letters/digits 8+ characters
   LambdaRoleName:
     Type: String
     Default: lambda-run-role
-    Description: Lambda가 쓸 기존 IAM 역할 (샌드박스는 IAM 읽기 전용, 로그 + S3 Get/Put 권한)
+    Description: Existing IAM role for Lambda (sandbox IAM is read-only; logs + S3 Get/Put)
   InstanceProfileName:
     Type: String
     Default: myS3Role
-    Description: EC2가 쓸 기존 인스턴스 프로파일 (샌드박스에서 EC2에 붙일 수 있는 유일한 프로파일, S3 전체 권한)
+    Description: Existing instance profile for EC2 (only profile attachable in the sandbox; full S3)
   InstanceType:
     Type: String
     Default: t3.small
@@ -29,7 +29,7 @@ Parameters:
     Type: String
     Default: 'true'
     AllowedValues: ['true', 'false']
-    Description: CloudTrail 감사 로그
+    Description: CloudTrail audit log
   AmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
@@ -38,7 +38,7 @@ Conditions:
   UseCloudTrail: !Equals [!Ref EnableCloudTrail, 'true']
 
 Resources:
-  # ---------- 네트워크 (VPC) ----------
+  # ----------  (VPC) ----------
   Vpc:
     Type: AWS::EC2::VPC
     Properties:
@@ -83,7 +83,7 @@ Resources:
     Properties:
       GroupDescription: ALB - HTTP (CloudFront origin)
       VpcId: !Ref Vpc
-      # shortcut: 전체 허용, CloudFront 전용 접두사 목록(리전별 ID)으로 좁히면 더 안전
+      # shortcut:  , CloudFront   ( ID)
       SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }]
   ApiSg:
     Type: AWS::EC2::SecurityGroup
@@ -105,13 +105,13 @@ Resources:
         - { IpProtocol: tcp, FromPort: 3306, ToPort: 3306, SourceSecurityGroupId: !Ref ApiSg }
         - { IpProtocol: tcp, FromPort: 3306, ToPort: 3306, SourceSecurityGroupId: !Ref WorkerSg }
 
-  # ---------- 데이터베이스 계층: 작업 대기열 + 상태 (RDS MySQL) ----------
+  # ----------  :   +  (RDS MySQL) ----------
   DbSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
     Properties:
       DBSubnetGroupDescription: VOD job database
       SubnetIds: [!Ref Subnet1, !Ref Subnet2]
-  Db:  # 샌드박스: db.t3.micro~medium, 다중 AZ/향상된 모니터링 미지원
+  Db: # : db.t3.micro~medium,  AZ/
     Type: AWS::RDS::DBInstance
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
@@ -130,26 +130,26 @@ Resources:
       BackupRetentionPeriod: 0
       EnablePerformanceInsights: false
 
-  # ---------- 저장소 (S3 + Glacier) ----------
+  # ----------  (S3 + Glacier) ----------
   MediaBucket:
     Type: AWS::S3::Bucket
-    DependsOn: [ValidatePerm, AlertTopicPolicy]  # S3가 알림 대상 권한을 생성 시점에 검사함
+    DependsOn: [ValidatePerm, AlertTopicPolicy] # S3
     Properties:
       BucketName: !Sub '${AWS::StackName}-media-${AWS::AccountId}'
       CorsConfiguration:
         CorsRules: [{ AllowedMethods: [POST], AllowedOrigins: ['*'], AllowedHeaders: ['*'] }]
       LifecycleConfiguration:
-        Rules:  # 인코딩이 끝난 원본은 하루 뒤 Glacier로 옮겨 보관 비용 절감
+        Rules: # Glacier
           - Id: archive-originals
             Status: Enabled
             Prefix: uploads/
             Transitions: [{ StorageClass: GLACIER, TransitionInDays: 1 }]
       NotificationConfiguration:
-        LambdaConfigurations:  # 업로드 → 파일 검증
+        LambdaConfigurations:
           - Event: s3:ObjectCreated:*
             Function: !GetAtt ValidateFn.Arn
             Filter: { S3Key: { Rules: [{ Name: prefix, Value: uploads/ }] } }
-        TopicConfigurations:  # 결과물 마지막 파일(썸네일) 생성 = 완료, failed/ 생성 = 실패 → 메일
+        TopicConfigurations: # ()  = , failed/  =
           - Event: s3:ObjectCreated:*
             Topic: !Ref AlertTopic
             Filter: { S3Key: { Rules: [{ Name: prefix, Value: outputs/ }, { Name: suffix, Value: thumb.jpg }] } }
@@ -165,12 +165,12 @@ Resources:
           - Effect: Allow
             Principal: { Service: cloudfront.amazonaws.com }
             Action: s3:GetObject
-            # 원본(uploads/)과 검증 결과(meta/)는 공개하지 않고 화면과 결과물만 배포
+            # (uploads/)  (meta/)
             Resource: [!Sub '${MediaBucket.Arn}/index.html', !Sub '${MediaBucket.Arn}/outputs/*']
             Condition: { StringEquals: { 'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Cdn}' } }
 
-  # ---------- 업로드 검증 (S3 이벤트 → Lambda) ----------
-  ValidateFn:  # 파일 앞 16바이트로 진짜 영상인지 확인 → meta/<작업ID>.json (S3 Get/Put 권한만으로 동작)
+  # ----------   (S3   Lambda) ----------
+  ValidateFn: # 16     meta/<ID>.json (S3 Get/Put  )
     Type: AWS::Lambda::Function
     Properties:
       Runtime: python3.12
@@ -200,7 +200,7 @@ Resources:
       SourceArn: !Sub 'arn:aws:s3:::${AWS::StackName}-media-${AWS::AccountId}'
       SourceAccount: !Ref AWS::AccountId
 
-  # ---------- 배포 (CloudFront: 화면·결과물은 S3, /api/* 는 ALB) ----------
+  # ----------  (CloudFront:  S3, /api/*  ALB) ----------
   Oac:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
@@ -235,11 +235,11 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
 
-  # ---------- 알림 (SNS) + 모니터링 (CloudWatch) ----------
+  # ----------  (SNS) +  (CloudWatch) ----------
   AlertTopic:
     Type: AWS::SNS::Topic
     Properties: { DisplayName: VOD Pipeline }
-  AlertTopicPolicy:  # S3 이벤트와 CloudWatch 알람이 이 토픽에 발행할 수 있게 허용
+  AlertTopicPolicy: # S3  CloudWatch
     Type: AWS::SNS::TopicPolicy
     Properties:
       Topics: [!Ref AlertTopic]
@@ -270,7 +270,7 @@ Resources:
   CapacityAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: 워커가 최대치(4대)까지 늘어남 - 작업 폭주
+      AlarmDescription: VOD workers reached max (4) - job surge
       Namespace: AWS/AutoScaling
       MetricName: GroupInServiceInstances
       Dimensions: [{ Name: AutoScalingGroupName, Value: !Ref WorkerGroup }]
@@ -284,7 +284,7 @@ Resources:
   ApiUnhealthyAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: API 서버 헬스체크 실패
+      AlarmDescription: VOD API server health check failing
       Namespace: AWS/ApplicationELB
       MetricName: UnHealthyHostCount
       Dimensions:
@@ -298,7 +298,7 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
 
-  # ---------- 웹 계층: API 서버 (ALB + EC2 Auto Scaling) ----------
+  # ----------  : API  (ALB + EC2 Auto Scaling) ----------
   Alb:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     Properties:
@@ -344,7 +344,7 @@ Resources:
             from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
             from botocore.config import Config
             BUCKET, REGION = '${MediaBucket}', '${AWS::Region}'
-            # shortcut: DB 비밀번호가 UserData에 들어감, Secrets Manager를 쓸 수 있는 환경이면 그쪽으로 이동
+            # shortcut: DB \ube44\ubc00\ubc88\ud638\uac00 UserData\uc5d0 \ub4e4\uc5b4\uac10, Secrets Manager\ub97c \uc4f8 \uc218 \uc788\ub294 \ud658\uacbd\uc774\uba74 \uadf8\ucabd\uc73c\ub85c \uc774\ub3d9
             DB = dict(host='${Db.Endpoint.Address}', user='vodadmin', password='${DbPassword}', database='vod', connect_timeout=5, autocommit=True)
             MAX_BYTES = 100 * 1024 * 1024
             JOB_RE = re.compile(r'^[0-9]{8}T[0-9]{6}-[0-9a-f]{6}$')
@@ -372,7 +372,7 @@ Resources:
                     ['content-length-range', 1, MAX_BYTES], ['starts-with', '$Content-Type', 'video/']])
                 sql("INSERT INTO jobs (id, name, status, created) VALUES (%s, %s, 'UPLOADING', UTC_TIMESTAMP())", (job, name))
                 return 200, {'job': job, 'post': post}
-            def uploaded(qs):  # 브라우저가 S3 업로드를 마친 뒤 호출 → 실제로 올라왔는지 확인하고 대기열에 등록
+            def uploaded(qs):  # \ube0c\ub77c\uc6b0\uc800\uac00 S3 \uc5c5\ub85c\ub4dc\ub97c \ub9c8\uce5c \ub4a4 \ud638\ucd9c \u2192 \uc2e4\uc81c\ub85c \uc62c\ub77c\uc654\ub294\uc9c0 \ud655\uc778\ud558\uace0 \ub300\uae30\uc5f4\uc5d0 \ub4f1\ub85d
                 job = qs.get('job', [''])[0]
                 if not JOB_RE.match(job): return 400, {'error': 'bad job id'}
                 try:
@@ -382,7 +382,7 @@ Resources:
                 if not sql("UPDATE jobs SET status = 'QUEUED' WHERE id = %s AND status = 'UPLOADING'", (job,)):
                     return 409, {'error': 'already queued'}
                 return 200, {'job': job}
-            def kill(qs):  # 종료 권한이 없어서, 워커에게 "스스로 종료" 요청을 남김
+            def kill(qs):  # \uc885\ub8cc \uad8c\ud55c\uc774 \uc5c6\uc5b4\uc11c, \uc6cc\ucee4\uc5d0\uac8c "\uc2a4\uc2a4\ub85c \uc885\ub8cc" \uc694\uccad\uc744 \ub0a8\uae40
                 alive = sql('SELECT id FROM workers WHERE seen > UTC_TIMESTAMP() - INTERVAL 30 SECOND AND kill_req = 0')
                 if not alive: return 409, {'error': 'no worker'}
                 v = random.choice(alive)['id']
@@ -408,7 +408,7 @@ Resources:
                 for q in SCHEMA: sql(q)
                 ThreadingHTTPServer(('', 80), H).serve_forever()
             EOF
-            chmod 600 /opt/api.py  # DB 비밀번호가 들어 있어서 root만 읽게
+            chmod 600 /opt/api.py  # DB \ube44\ubc00\ubc88\ud638\uac00 \ub4e4\uc5b4 \uc788\uc5b4\uc11c root\ub9cc \uc77d\uac8c
             cat > /etc/systemd/system/api.service <<'EOF'
             [Unit]
             After=network-online.target
@@ -441,7 +441,7 @@ Resources:
         PredefinedMetricSpecification: { PredefinedMetricType: ASGAverageCPUUtilization }
         TargetValue: 60
 
-  # ---------- 처리 계층: 인코딩 워커 (EC2 Auto Scaling) ----------
+  # ----------  :   (EC2 Auto Scaling) ----------
   WorkerLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
@@ -450,14 +450,14 @@ Resources:
         InstanceType: !Ref InstanceType
         IamInstanceProfile: { Name: !Ref InstanceProfileName }
         SecurityGroupIds: [!Ref WorkerSg]
-        InstanceInitiatedShutdownBehavior: terminate  # 종료 요청을 받은 워커가 스스로 꺼지면 인스턴스가 삭제됨
-        Monitoring: { Enabled: true }  # 1분 단위 CPU 지표
+        InstanceInitiatedShutdownBehavior: terminate
+        Monitoring: { Enabled: true } # 1  CPU
         UserData:
           Fn::Base64: !Sub |
             #!/bin/bash
             dnf install -y python3-pip tar xz
             pip3 install -q boto3 pymysql
-            # shortcut: 외부 정적 빌드에 의존, 사이트 장애 시 S3에 바이너리를 올려두고 거기서 받도록 변경
+            # shortcut: \uc678\ubd80 \uc815\uc801 \ube4c\ub4dc\uc5d0 \uc758\uc874, \uc0ac\uc774\ud2b8 \uc7a5\uc560 \uc2dc S3\uc5d0 \ubc14\uc774\ub108\ub9ac\ub97c \uc62c\ub824\ub450\uace0 \uac70\uae30\uc11c \ubc1b\ub3c4\ub85d \ubcc0\uacbd
             curl -sL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ -C /opt
             ln -sf /opt/ffmpeg-*-amd64-static/ffmpeg /usr/local/bin/ffmpeg
             cat > /opt/worker.py <<'EOF'
@@ -466,7 +466,7 @@ Resources:
             BUCKET, REGION = '${MediaBucket}', '${AWS::Region}'
             DB = dict(host='${Db.Endpoint.Address}', user='vodadmin', password='${DbPassword}', database='vod', connect_timeout=5, autocommit=True)
             RENDITIONS = [('720p', 720), ('480p', 480), ('360p', 360)]
-            LEASE, MAX_TRIES = 300, 3  # 선점 후 5분 안에 못 끝내면(워커 장애) 다른 워커가 가져감, 최대 3회 시도
+            LEASE, MAX_TRIES = 300, 3  # \uc120\uc810 \ud6c4 5\ubd84 \uc548\uc5d0 \ubabb \ub05d\ub0b4\uba74(\uc6cc\ucee4 \uc7a5\uc560) \ub2e4\ub978 \uc6cc\ucee4\uac00 \uac00\uc838\uac10, \ucd5c\ub300 3\ud68c \uc2dc\ub3c4
             s3 = boto3.client('s3', region_name=REGION)
             def md(path):
                 tok = urllib.request.urlopen(urllib.request.Request('http://169.254.169.254/latest/api/token', method='PUT', headers={'X-aws-ec2-metadata-token-ttl-seconds': '60'})).read().decode()
@@ -478,7 +478,7 @@ Resources:
                 with closing(db()) as c, c.cursor() as cur:
                     cur.execute(query, args); return cur.fetchall()
             def log(msg): sql('INSERT INTO logs (ts, msg) VALUES (UTC_TIMESTAMP(3), %s)', (msg[:255],))
-            def claim():  # 오래된 작업부터, 다른 워커가 잡은 줄은 건너뛰고(SKIP LOCKED) 한 건만 선점
+            def claim():  # \uc624\ub798\ub41c \uc791\uc5c5\ubd80\ud130, \ub2e4\ub978 \uc6cc\ucee4\uac00 \uc7a1\uc740 \uc904\uc740 \uac74\ub108\ub6f0\uace0(SKIP LOCKED) \ud55c \uac74\ub9cc \uc120\uc810
                 with closing(db()) as c:
                     c.autocommit(False)
                     with c.cursor() as cur:
@@ -491,7 +491,7 @@ Resources:
                             row['tries'] += 1
                     c.commit()
                     return row
-            def meta(job):  # Lambda 업로드 검증 결과, 늦으면 None (ffmpeg가 최종 판단)
+            def meta(job):  # Lambda \uc5c5\ub85c\ub4dc \uac80\uc99d \uacb0\uacfc, \ub2a6\uc73c\uba74 None (ffmpeg\uac00 \ucd5c\uc885 \ud310\ub2e8)
                 for _ in range(5):
                     try:
                         return json.loads(s3.get_object(Bucket=BUCKET, Key='meta/%s.json' % job)['Body'].read())
@@ -499,20 +499,20 @@ Resources:
                         time.sleep(3)
             def fail(job, reason, final):
                 sql("UPDATE jobs SET status = %s, error = %s WHERE id = %s", ('FAILED' if final else 'QUEUED', reason[:255], job))
-                if final:  # failed/ 에 기록 → S3 이벤트 → SNS 메일
+                if final:  # failed/ \uc5d0 \uae30\ub85d \u2192 S3 \uc774\ubca4\ud2b8 \u2192 SNS \uba54\uc77c
                     s3.put_object(Bucket=BUCKET, Key='failed/%s.json' % job, ContentType='application/json',
                                   Body=json.dumps({'job': job, 'error': reason[:255]}, ensure_ascii=False))
             def encode(job):
                 with tempfile.TemporaryDirectory() as d:
                     src = os.path.join(d, 'src')
                     s3.download_file(BUCKET, 'uploads/' + job, src)
-                    cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-t', '30', '-i', src]  # 앞 30초만
+                    cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-t', '30', '-i', src]  # \uc55e 30\ucd08\ub9cc
                     for name, h in RENDITIONS:
                         cmd += ['-vf', 'scale=-2:%d' % h, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
                                 '-c:a', 'aac', '-movflags', '+faststart', os.path.join(d, name + '.mp4')]
                     cmd += ['-vf', 'scale=-2:360', '-frames:v', '1', os.path.join(d, 'thumb.jpg')]
                     subprocess.run(cmd, check=True, timeout=240)
-                    # 썸네일을 마지막에 올림 → 썸네일 생성 이벤트가 "완료" 알림
+                    # \uc378\ub124\uc77c\uc744 \ub9c8\uc9c0\ub9c9\uc5d0 \uc62c\ub9bc \u2192 \uc378\ub124\uc77c \uc0dd\uc131 \uc774\ubca4\ud2b8\uac00 "\uc644\ub8cc" \uc54c\ub9bc
                     for f, ct in [(n + '.mp4', 'video/mp4') for n, _ in RENDITIONS] + [('thumb.jpg', 'image/jpeg')]:
                         s3.upload_file(os.path.join(d, f), BUCKET, 'outputs/%s/%s' % (job, f), ExtraArgs={'ContentType': ct})
             def cpu_sampler():
@@ -522,20 +522,20 @@ Resources:
                     idle, total = v[3] + v[4], sum(v)
                     if prev: yield round(100.0 * (1 - (idle - prev[0]) / max(total - prev[1], 1)), 1)
                     prev = (idle, total); time.sleep(5)
-            def heartbeat():  # 5초마다 상태 보고 + 관리 화면의 "워커 종료" 요청 확인
+            def heartbeat():  # 5\ucd08\ub9c8\ub2e4 \uc0c1\ud0dc \ubcf4\uace0 + \uad00\ub9ac \ud654\uba74\uc758 "\uc6cc\ucee4 \uc885\ub8cc" \uc694\uccad \ud655\uc778
                 for cpu in cpu_sampler():
                     try:
                         sql('INSERT INTO workers (id, cpu, job, seen) VALUES (%s, %s, %s, UTC_TIMESTAMP()) '
                             'ON DUPLICATE KEY UPDATE cpu = VALUES(cpu), job = VALUES(job), seen = VALUES(seen)', (ID, cpu, CURRENT['job']))
                         if sql('SELECT kill_req FROM workers WHERE id = %s AND kill_req = 1', (ID,)):
                             sql('DELETE FROM workers WHERE id = %s', (ID,))
-                            log('💀 워커 %s 종료 (장애 테스트)' % ID)
+                            log('\U0001f480 \uc6cc\ucee4 %s \uc885\ub8cc (\uc7a5\uc560 \ud14c\uc2a4\ud2b8)' % ID)
                             subprocess.run(['shutdown', '-h', 'now'])
                     except Exception as e:
                         print(e)
             def main():
                 threading.Thread(target=heartbeat, daemon=True).start()
-                log('🟢 워커 %s 준비 완료' % ID)
+                log('\U0001f7e2 \uc6cc\ucee4 %s \uc900\ube44 \uc644\ub8cc' % ID)
                 while True:
                     try:
                         job = claim()
@@ -546,18 +546,18 @@ Resources:
                         m = meta(jid)
                         if m and not m.get('valid'):
                             sql('UPDATE jobs SET tries = %s WHERE id = %s', (MAX_TRIES, jid))
-                            fail(jid, '영상 파일이 아님 (업로드 검증 실패)', True)
-                            log('🚫 %s 영상 파일이 아니라서 중단' % jid); continue
+                            fail(jid, '\uc601\uc0c1 \ud30c\uc77c\uc774 \uc544\ub2d8 (\uc5c5\ub85c\ub4dc \uac80\uc99d \uc2e4\ud328)', True)
+                            log('\U0001f6ab %s \uc601\uc0c1 \ud30c\uc77c\uc774 \uc544\ub2c8\ub77c\uc11c \uc911\ub2e8' % jid); continue
                         try:
                             encode(jid)
                         except Exception as e:
                             final = job['tries'] >= MAX_TRIES
                             fail(jid, str(e), final)
-                            log('⚠️ %s 실패 (%s/%d회)%s' % (jid, job['tries'], MAX_TRIES, ' - 중단' if final else ' - 재시도 대기'))
+                            log('\u26a0\ufe0f %s \uc2e4\ud328 (%s/%d\ud68c)%s' % (jid, job['tries'], MAX_TRIES, ' - \uc911\ub2e8' if final else ' - \uc7ac\uc2dc\ub3c4 \ub300\uae30'))
                             continue
                         sec = int(time.time() - t0)
                         sql("UPDATE jobs SET status = 'DONE', seconds = %s, finished = UTC_TIMESTAMP() WHERE id = %s", (sec, jid))
-                        log('✅ %s 인코딩 완료 (%d초, %s)' % (jid, sec, ID))
+                        log('\u2705 %s \uc778\ucf54\ub529 \uc644\ub8cc (%d\ucd08, %s)' % (jid, sec, ID))
                     except Exception as e:
                         print(e); time.sleep(5)
                     finally:
@@ -565,7 +565,7 @@ Resources:
             if __name__ == '__main__':
                 main()
             EOF
-            chmod 600 /opt/worker.py  # DB 비밀번호가 들어 있어서 root만 읽게
+            chmod 600 /opt/worker.py  # DB \ube44\ubc00\ubc88\ud638\uac00 \ub4e4\uc5b4 \uc788\uc5b4\uc11c root\ub9cc \uc77d\uac8c
             cat > /etc/systemd/system/worker.service <<'EOF'
             [Unit]
             After=network-online.target
@@ -579,18 +579,18 @@ Resources:
             systemctl enable --now worker
   WorkerGroup:
     Type: AWS::AutoScaling::AutoScalingGroup
-    DependsOn: ApiGroup  # API 서버가 DB 테이블을 먼저 만들도록
+    DependsOn: ApiGroup # API  DB
     Properties:
       AutoScalingGroupName: !Sub '${AWS::StackName}-workers'
       VPCZoneIdentifier: [!Ref Subnet1, !Ref Subnet2]
       LaunchTemplate: { LaunchTemplateId: !Ref WorkerLaunchTemplate, Version: !GetAtt WorkerLaunchTemplate.LatestVersionNumber }
       MinSize: '1'
-      MaxSize: '4'  # 샌드박스는 인스턴스 9대 초과 시 계정 정지 → API 최대 2 + 워커 최대 4 = 6대
+      MaxSize: '4' # 9      API  2 +   4 = 6
       DesiredCapacity: '1'
       HealthCheckType: EC2
       HealthCheckGracePeriod: 120
       MetricsCollection: [{ Granularity: 1Minute }]
-      NotificationConfigurations:  # 워커 추가/종료를 메일로 알림
+      NotificationConfigurations: # /
         - TopicARN: !Ref AlertTopic
           NotificationTypes: ['autoscaling:EC2_INSTANCE_LAUNCH', 'autoscaling:EC2_INSTANCE_TERMINATE']
   WorkerCpuScaling:
@@ -603,8 +603,8 @@ Resources:
         PredefinedMetricSpecification: { PredefinedMetricType: ASGAverageCPUUtilization }
         TargetValue: 50
 
-  # ---------- 감사 로그 (CloudTrail) ----------
-  TrailBucket:  # CloudTrail이 바로 로그를 써서 비울 수 없음 → 스택 삭제 시 버킷은 남겨둠 (이름 자동 생성이라 재배포와 안 겹침)
+  # ----------   (CloudTrail) ----------
+  TrailBucket: # CloudTrail             (     )
     Type: AWS::S3::Bucket
     Condition: UseCloudTrail
     DeletionPolicy: Retain
@@ -635,8 +635,8 @@ Resources:
       IsMultiRegionTrail: false
       IncludeGlobalServiceEvents: true
 
-  # ---------- 관리 화면 배포 (CloudFormation 커스텀 리소스 → Lambda) ----------
-  SiteFn:  # 배포 시 index.html을 S3에 올림 (Lambda 역할에 목록/삭제 권한이 없어 삭제 시 버킷 비우기는 수동)
+  # ----------    (CloudFormation    Lambda) ----------
+  SiteFn: # index.html S3  (Lambda  /       )
     Type: AWS::Lambda::Function
     Properties:
       Runtime: python3.12
@@ -646,7 +646,7 @@ Resources:
       Code:
         ZipFile: |
           import json, urllib.request, boto3
-          def send(e, c, status, reason=''):  # 샌드박스에서 cfnresponse 모듈이 주입되지 않아 직접 응답
+          def send(e, c, status, reason=''):  # \uc0cc\ub4dc\ubc15\uc2a4\uc5d0\uc11c cfnresponse \ubaa8\ub4c8\uc774 \uc8fc\uc785\ub418\uc9c0 \uc54a\uc544 \uc9c1\uc811 \uc751\ub2f5
               body = json.dumps({'Status': status, 'Reason': reason[:200] or 'see log ' + c.log_stream_name,
                                  'PhysicalResourceId': e.get('PhysicalResourceId') or c.log_stream_name, 'StackId': e['StackId'],
                                  'RequestId': e['RequestId'], 'LogicalResourceId': e['LogicalResourceId'], 'Data': {}}).encode()
@@ -687,26 +687,26 @@ Resources:
         a{color:var(--acc)}img.thumb{height:36px;border-radius:4px;vertical-align:middle}
         #log{font-family:ui-monospace,monospace;font-size:12px;color:var(--sub);max-height:200px;overflow:auto}
         </style></head><body>
-        <header><h1>▶ VOD Encoding Pipeline</h1><small id="upd">-</small></header>
+        <header><h1>&#x25b6; VOD Encoding Pipeline</h1><small id="upd">-</small></header>
         <main>
         <section class="kpis">
-          <div class="card kpi"><b id="k-w">-</b><span>활성 워커 (EC2)</span></div>
-          <div class="card kpi"><b id="k-q">-</b><span>대기 작업</span></div>
-          <div class="card kpi"><b id="k-e">-</b><span>인코딩 중</span></div>
-          <div class="card kpi"><b id="k-f">-</b><span>실패</span></div>
+          <div class="card kpi"><b id="k-w">-</b><span>&#xd65c;&#xc131; &#xc6cc;&#xcee4; (EC2)</span></div>
+          <div class="card kpi"><b id="k-q">-</b><span>&#xb300;&#xae30; &#xc791;&#xc5c5;</span></div>
+          <div class="card kpi"><b id="k-e">-</b><span>&#xc778;&#xcf54;&#xb529; &#xc911;</span></div>
+          <div class="card kpi"><b id="k-f">-</b><span>&#xc2e4;&#xd328;</span></div>
         </section>
-        <section class="card"><h2>영상 업로드</h2>
-          <div class="row"><input type="file" id="file" accept="video/*" multiple aria-label="영상 파일 선택"><button onclick="upload()">업로드 및 인코딩</button><span id="msg" aria-live="polite"></span></div>
-          <p style="color:var(--sub);font-size:13px;margin:8px 0 0">최대 100MB · 앞 30초를 720p / 480p / 360p + 썸네일로 변환</p>
+        <section class="card"><h2>&#xc601;&#xc0c1; &#xc5c5;&#xb85c;&#xb4dc;</h2>
+          <div class="row"><input type="file" id="file" accept="video/*" multiple aria-label="&#xc601;&#xc0c1; &#xd30c;&#xc77c; &#xc120;&#xd0dd;"><button onclick="upload()">&#xc5c5;&#xb85c;&#xb4dc; &#xbc0f; &#xc778;&#xcf54;&#xb529;</button><span id="msg" aria-live="polite"></span></div>
+          <p style="color:var(--sub);font-size:13px;margin:8px 0 0">&#xcd5c;&#xb300; 100MB &#xb7; &#xc55e; 30&#xcd08;&#xb97c; 720p / 480p / 360p + &#xc378;&#xb124;&#xc77c;&#xb85c; &#xbcc0;&#xd658;</p>
         </section>
-        <section class="card"><h2>인코딩 작업</h2>
-          <table><thead><tr><th></th><th>작업 ID</th><th>파일</th><th>상태</th><th>시도</th><th>워커</th><th>소요</th><th>결과</th></tr></thead><tbody id="jobs"></tbody></table>
+        <section class="card"><h2>&#xc778;&#xcf54;&#xb529; &#xc791;&#xc5c5;</h2>
+          <table><thead><tr><th></th><th>&#xc791;&#xc5c5; ID</th><th>&#xd30c;&#xc77c;</th><th>&#xc0c1;&#xd0dc;</th><th>&#xc2dc;&#xb3c4;</th><th>&#xc6cc;&#xcee4;</th><th>&#xc18c;&#xc694;</th><th>&#xacb0;&#xacfc;</th></tr></thead><tbody id="jobs"></tbody></table>
         </section>
-        <section class="card"><h2>워커 노드</h2>
-          <div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="ghost" onclick="killOne()">워커 1대 종료 (장애 대응 테스트)</button></div>
-          <table><thead><tr><th>인스턴스</th><th>상태</th><th>CPU</th><th>처리 중인 작업</th></tr></thead><tbody id="workers"></tbody></table>
+        <section class="card"><h2>&#xc6cc;&#xcee4; &#xb178;&#xb4dc;</h2>
+          <div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="ghost" onclick="killOne()">&#xc6cc;&#xcee4; 1&#xb300; &#xc885;&#xb8cc; (&#xc7a5;&#xc560; &#xb300;&#xc751; &#xd14c;&#xc2a4;&#xd2b8;)</button></div>
+          <table><thead><tr><th>&#xc778;&#xc2a4;&#xd134;&#xc2a4;</th><th>&#xc0c1;&#xd0dc;</th><th>CPU</th><th>&#xcc98;&#xb9ac; &#xc911;&#xc778; &#xc791;&#xc5c5;</th></tr></thead><tbody id="workers"></tbody></table>
         </section>
-        <section class="card"><h2>이벤트 로그</h2><div id="log"></div></section>
+        <section class="card"><h2>&#xc774;&#xbca4;&#xd2b8; &#xb85c;&#xadf8;</h2><div id="log"></div></section>
         </main>
         <script>
         var API = '/api';
@@ -715,14 +715,14 @@ Resources:
         function render(d){
           el('k-w').textContent=d.workers.filter(function(w){return w.state==='running';}).length;
           el('k-q').textContent=d.waiting; el('k-e').textContent=d.encoding; el('k-f').textContent=d.failed;
-          el('upd').textContent='업데이트 '+new Date().toLocaleTimeString('ko-KR');
+          el('upd').textContent='\uc5c5\ub370\uc774\ud2b8 '+new Date().toLocaleTimeString('ko-KR');
           el('workers').innerHTML=d.workers.map(function(w){var c=w.cpu==null?0:Math.round(w.cpu);
             return '<tr><td>'+esc(w.id)+'</td><td><span class="badge '+esc(w.state)+'">'+esc(w.state)+'</span></td><td><div class="row"><div class="bar"><i style="width:'+c+'%"></i></div>'+c+'%</div></td><td>'+esc(w.job)+'</td></tr>';}).join('');
           el('jobs').innerHTML=d.jobs.map(function(j){
             var base='/outputs/'+encodeURIComponent(j.id)+'/', done=j.status==='DONE';
-            var out=done?['720p','480p','360p'].map(function(r){return '<a href="'+base+r+'.mp4" target="_blank" rel="noopener">'+r+'</a>';}).join(' · '):esc(j.error||'');
-            var th=done?'<img class="thumb" src="'+base+'thumb.jpg" alt="썸네일">':'';
-            return '<tr><td>'+th+'</td><td>'+esc(j.id)+'</td><td>'+esc(j.name)+'</td><td><span class="badge '+esc(j.status)+'">'+esc(j.status)+'</span></td><td>'+esc(j.tries)+'</td><td>'+esc(j.worker)+'</td><td>'+(j.seconds?esc(j.seconds)+'초':'')+'</td><td>'+out+'</td></tr>';}).join('');
+            var out=done?['720p','480p','360p'].map(function(r){return '<a href="'+base+r+'.mp4" target="_blank" rel="noopener">'+r+'</a>';}).join(' \u00b7 '):esc(j.error||'');
+            var th=done?'<img class="thumb" src="'+base+'thumb.jpg" alt="\uc378\ub124\uc77c">':'';
+            return '<tr><td>'+th+'</td><td>'+esc(j.id)+'</td><td>'+esc(j.name)+'</td><td><span class="badge '+esc(j.status)+'">'+esc(j.status)+'</span></td><td>'+esc(j.tries)+'</td><td>'+esc(j.worker)+'</td><td>'+(j.seconds?esc(j.seconds)+'\ucd08':'')+'</td><td>'+out+'</td></tr>';}).join('');
           el('log').innerHTML=d.logs.map(function(l){return '<div>'+esc(new Date(l.ts).toLocaleTimeString('ko-KR'))+'  '+esc(l.msg)+'</div>';}).join('');
         }
         function load(){fetch(API+'/status').then(function(r){return r.json();}).then(render).catch(console.error);}
@@ -730,7 +730,7 @@ Resources:
           var files=el('file').files; if(!files.length) return;
           Array.prototype.forEach.call(files,function(f){
             var job;
-            el('msg').textContent=f.name+' 업로드 중...';
+            el('msg').textContent=f.name+' \uc5c5\ub85c\ub4dc \uc911...';
             fetch(API+'/upload?name='+encodeURIComponent(f.name),{method:'POST'}).then(function(r){return r.json();}).then(function(d){
               job=d.job; var fd=new FormData(); Object.keys(d.post.fields).forEach(function(k){fd.append(k,d.post.fields[k]);});
               fd.append('Content-Type',f.type||'video/mp4'); fd.append('file',f);
@@ -738,38 +738,38 @@ Resources:
             }).then(function(r){
               if(!r.ok) throw new Error('S3 '+r.status);
               return fetch(API+'/uploaded?job='+encodeURIComponent(job),{method:'POST'});
-            }).then(function(r){el('msg').textContent=r.ok?f.name+' 대기열 등록 완료':'등록 실패 ('+r.status+')'; load();})
-              .catch(function(e){el('msg').textContent=f.name+' 업로드 실패 ('+e.message+')';});
+            }).then(function(r){el('msg').textContent=r.ok?f.name+' \ub300\uae30\uc5f4 \ub4f1\ub85d \uc644\ub8cc':'\ub4f1\ub85d \uc2e4\ud328 ('+r.status+')'; load();})
+              .catch(function(e){el('msg').textContent=f.name+' \uc5c5\ub85c\ub4dc \uc2e4\ud328 ('+e.message+')';});
           });
         }
         function killOne(){fetch(API+'/kill',{method:'POST'}).then(load);}
         load(); setInterval(load,4000);
         </script></body></html>
 
-  # ---------- 모니터링 (CloudWatch 대시보드) ----------
+  # ----------  (CloudWatch ) ----------
   Dashboard:
     Type: AWS::CloudWatch::Dashboard
     Properties:
       DashboardBody: !Sub |
         {"widgets":[
-        {"type":"metric","x":0,"y":0,"width":12,"height":6,"properties":{"title":"워커 평균 CPU","region":"${AWS::Region}","stat":"Average","period":60,
+        {"type":"metric","x":0,"y":0,"width":12,"height":6,"properties":{"title":"\uc6cc\ucee4 \ud3c9\uade0 CPU","region":"${AWS::Region}","stat":"Average","period":60,
           "metrics":[["AWS/EC2","CPUUtilization","AutoScalingGroupName","${WorkerGroup}"]]}},
-        {"type":"metric","x":12,"y":0,"width":12,"height":6,"properties":{"title":"활성 워커 수","region":"${AWS::Region}","stat":"Average","period":60,
+        {"type":"metric","x":12,"y":0,"width":12,"height":6,"properties":{"title":"\ud65c\uc131 \uc6cc\ucee4 \uc218","region":"${AWS::Region}","stat":"Average","period":60,
           "metrics":[["AWS/AutoScaling","GroupInServiceInstances","AutoScalingGroupName","${WorkerGroup}"]]}},
-        {"type":"metric","x":0,"y":6,"width":8,"height":6,"properties":{"title":"API 요청 수 (ALB)","region":"${AWS::Region}","stat":"Sum","period":60,
+        {"type":"metric","x":0,"y":6,"width":8,"height":6,"properties":{"title":"API \uc694\uccad \uc218 (ALB)","region":"${AWS::Region}","stat":"Sum","period":60,
           "metrics":[["AWS/ApplicationELB","RequestCount","LoadBalancer","${Alb.LoadBalancerFullName}"]]}},
-        {"type":"metric","x":8,"y":6,"width":8,"height":6,"properties":{"title":"DB CPU / 연결 수 (RDS)","region":"${AWS::Region}","stat":"Average","period":60,
+        {"type":"metric","x":8,"y":6,"width":8,"height":6,"properties":{"title":"DB CPU / \uc5f0\uacb0 \uc218 (RDS)","region":"${AWS::Region}","stat":"Average","period":60,
           "metrics":[["AWS/RDS","CPUUtilization","DBInstanceIdentifier","${Db}"],["AWS/RDS","DatabaseConnections","DBInstanceIdentifier","${Db}",{"yAxis":"right"}]]}},
-        {"type":"metric","x":16,"y":6,"width":8,"height":6,"properties":{"title":"업로드 검증 (Lambda)","region":"${AWS::Region}","stat":"Sum","period":60,
+        {"type":"metric","x":16,"y":6,"width":8,"height":6,"properties":{"title":"\uc5c5\ub85c\ub4dc \uac80\uc99d (Lambda)","region":"${AWS::Region}","stat":"Sum","period":60,
           "metrics":[["AWS/Lambda","Invocations","FunctionName","${ValidateFn}"],["AWS/Lambda","Errors","FunctionName","${ValidateFn}"]]}}
         ]}
 
 Outputs:
   SiteUrl:
-    Description: 관리 화면 (CloudFront, 배포 직후엔 몇 분 걸릴 수 있음)
+    Description: Admin page (CloudFront; may take a few minutes right after deploy)
     Value: !Sub 'https://${Cdn.DomainName}'
   AlbUrl:
-    Description: API 직접 확인용 (예 /api/health)
+    Description: Direct API check (e.g. /api/health)
     Value: !Sub 'http://${Alb.DNSName}'
   BucketName:
     Value: !Ref MediaBucket
