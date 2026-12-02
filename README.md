@@ -9,9 +9,10 @@
 
 ## 현재 상태 (2026-12-02)
 
-- `template.yaml` 완성. 실제 샌드박스에 배포해서 업로드·인코딩·자동 확장(1→4대)·장애 대응·알림 메일까지 확인함 → [06-테스트-기록](docs/06-테스트-기록.md)
+- `template.yaml` 완성. 실제 샌드박스에 배포해서 업로드·인코딩·**HLS 화질 자동 전환**·자동 확장(1→4대)·인코딩 도중 장애 복구·알림 메일까지 확인함 → [06-테스트-기록](docs/06-테스트-기록.md)
 - 크레딧 절약을 위해 **스택은 삭제한 상태**. 발표 전날 [배포 가이드](docs/03-배포-가이드.md)대로 다시 배포 (약 12분)
 - 아키텍처 다이어그램: [PNG](docs/diagram/architecture.png) / [`docs/diagram/architecture.drawio`](docs/diagram/architecture.drawio) ([app.diagrams.net](https://app.diagrams.net)에서 열기)
+- 발표용 화면 캡처: [`docs/screenshots/`](docs/screenshots/README.md) (15장)
 - 남은 일: 슬라이드, 시연 녹화 → [05-할일](docs/05-할일.md)
 
 ## 이어서 작업하는 사람(또는 AI)에게
