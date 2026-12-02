@@ -509,11 +509,24 @@ Resources:
                     cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-t', '30', '-i', src]  # \uc55e 30\ucd08\ub9cc
                     for name, h in RENDITIONS:
                         cmd += ['-vf', 'scale=-2:%d' % h, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+                            '-g', '48', '-keyint_min', '48', '-sc_threshold', '0',  # \ud0a4\ud504\ub808\uc784\uc744 \ud654\uc9c8\ub07c\ub9ac \ub9de\ucdb0\uc57c HLS \ud654\uc9c8 \uc804\ud658\uc774 \ub9e4\ub044\ub7ec\uc6c0
                                 '-c:a', 'aac', '-movflags', '+faststart', os.path.join(d, name + '.mp4')]
                     cmd += ['-vf', 'scale=-2:360', '-frames:v', '1', os.path.join(d, 'thumb.jpg')]
                     subprocess.run(cmd, check=True, timeout=240)
                     # \uc378\ub124\uc77c\uc744 \ub9c8\uc9c0\ub9c9\uc5d0 \uc62c\ub9bc \u2192 \uc378\ub124\uc77c \uc0dd\uc131 \uc774\ubca4\ud2b8\uac00 "\uc644\ub8cc" \uc54c\ub9bc
-                    for f, ct in [(n + '.mp4', 'video/mp4') for n, _ in RENDITIONS] + [('thumb.jpg', 'image/jpeg')]:
+                    # HLS: \uc7ac\uc778\ucf54\ub529 \uc5c6\uc774 mp4\ub97c 4\ucd08 \uc870\uac01\uc73c\ub85c \uc790\ub974\uae30\ub9cc \ud568 + \ud654\uc9c8 \ubaa9\ub85d(master.m3u8) \u2192 \ud50c\ub808\uc774\uc5b4\uac00 \ud654\uc9c8 \uc790\ub3d9 \uc804\ud658
+                    os.mkdir(os.path.join(d, 'hls'))
+                    master = ['#EXTM3U']
+                    for name, _ in RENDITIONS:
+                        pl = os.path.join(d, 'hls', name + '.m3u8')
+                        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', os.path.join(d, name + '.mp4'), '-c', 'copy', '-f', 'hls',
+                                        '-hls_time', '4', '-hls_playlist_type', 'vod', '-hls_segment_filename', os.path.join(d, 'hls', name + '_%03d.ts'), pl],
+                                       check=True, timeout=60)
+                        dur = sum(float(l[8:].split(',')[0]) for l in open(pl) if l.startswith('#EXTINF:'))
+                        master += ['#EXT-X-STREAM-INF:BANDWIDTH=%d' % (os.path.getsize(os.path.join(d, name + '.mp4')) * 8 / max(dur, 0.1)), name + '.m3u8']
+                    open(os.path.join(d, 'hls', 'master.m3u8'), 'w').write('\n'.join(master) + '\n')
+                    hls = [('hls/' + f, 'application/vnd.apple.mpegurl' if f.endswith('.m3u8') else 'video/mp2t') for f in sorted(os.listdir(os.path.join(d, 'hls')))]
+                    for f, ct in [(n + '.mp4', 'video/mp4') for n, _ in RENDITIONS] + hls + [('thumb.jpg', 'image/jpeg')]:
                         s3.upload_file(os.path.join(d, f), BUCKET, 'outputs/%s/%s' % (job, f), ExtraArgs={'ContentType': ct})
             def cpu_sampler():
                 prev = None
@@ -697,17 +710,21 @@ Resources:
         </section>
         <section class="card"><h2>&#xc601;&#xc0c1; &#xc5c5;&#xb85c;&#xb4dc;</h2>
           <div class="row"><input type="file" id="file" accept="video/*" multiple aria-label="&#xc601;&#xc0c1; &#xd30c;&#xc77c; &#xc120;&#xd0dd;"><button onclick="upload()">&#xc5c5;&#xb85c;&#xb4dc; &#xbc0f; &#xc778;&#xcf54;&#xb529;</button><span id="msg" aria-live="polite"></span></div>
-          <p style="color:var(--sub);font-size:13px;margin:8px 0 0">&#xcd5c;&#xb300; 100MB &#xb7; &#xc55e; 30&#xcd08;&#xb97c; 720p / 480p / 360p + &#xc378;&#xb124;&#xc77c;&#xb85c; &#xbcc0;&#xd658;</p>
+          <p style="color:var(--sub);font-size:13px;margin:8px 0 0">&#xcd5c;&#xb300; 100MB &#xb7; &#xc55e; 30&#xcd08;&#xb97c; 720p / 480p / 360p + &#xc378;&#xb124;&#xc77c; + HLS(&#xd654;&#xc9c8; &#xc790;&#xb3d9; &#xc804;&#xd658;)&#xb85c; &#xbcc0;&#xd658;</p>
         </section>
         <section class="card"><h2>&#xc778;&#xcf54;&#xb529; &#xc791;&#xc5c5;</h2>
           <table><thead><tr><th></th><th>&#xc791;&#xc5c5; ID</th><th>&#xd30c;&#xc77c;</th><th>&#xc0c1;&#xd0dc;</th><th>&#xc2dc;&#xb3c4;</th><th>&#xc6cc;&#xcee4;</th><th>&#xc18c;&#xc694;</th><th>&#xacb0;&#xacfc;</th></tr></thead><tbody id="jobs"></tbody></table>
         </section>
+        <section class="card" id="player" hidden><h2>HLS &#xc7ac;&#xc0dd; (&#xd654;&#xc9c8; &#xc790;&#xb3d9; &#xc804;&#xd658;)</h2>
+          <video id="vid" controls playsinline style="width:100%;max-height:480px;background:#000"></video>
+          <p id="lvl" style="color:var(--sub);font-size:13px;margin:8px 0 0" aria-live="polite"></p></section>
         <section class="card"><h2>&#xc6cc;&#xcee4; &#xb178;&#xb4dc;</h2>
           <div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="ghost" onclick="killOne()">&#xc6cc;&#xcee4; 1&#xb300; &#xc885;&#xb8cc; (&#xc7a5;&#xc560; &#xb300;&#xc751; &#xd14c;&#xc2a4;&#xd2b8;)</button></div>
           <table><thead><tr><th>&#xc778;&#xc2a4;&#xd134;&#xc2a4;</th><th>&#xc0c1;&#xd0dc;</th><th>CPU</th><th>&#xcc98;&#xb9ac; &#xc911;&#xc778; &#xc791;&#xc5c5;</th></tr></thead><tbody id="workers"></tbody></table>
         </section>
         <section class="card"><h2>&#xc774;&#xbca4;&#xd2b8; &#xb85c;&#xadf8;</h2><div id="log"></div></section>
         </main>
+        <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
         <script>
         var API = '/api';
         function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -720,7 +737,7 @@ Resources:
             return '<tr><td>'+esc(w.id)+'</td><td><span class="badge '+esc(w.state)+'">'+esc(w.state)+'</span></td><td><div class="row"><div class="bar"><i style="width:'+c+'%"></i></div>'+c+'%</div></td><td>'+esc(w.job)+'</td></tr>';}).join('');
           el('jobs').innerHTML=d.jobs.map(function(j){
             var base='/outputs/'+encodeURIComponent(j.id)+'/', done=j.status==='DONE';
-            var out=done?['720p','480p','360p'].map(function(r){return '<a href="'+base+r+'.mp4" target="_blank" rel="noopener">'+r+'</a>';}).join(' \u00b7 '):esc(j.error||'');
+            var out=done?'<a href="#" data-play="'+esc(j.id)+'">HLS \u25b6</a> \u00b7 '+['720p','480p','360p'].map(function(r){return '<a href="'+base+r+'.mp4" target="_blank" rel="noopener">'+r+'</a>';}).join(' \u00b7 '):esc(j.error||'');
             var th=done?'<img class="thumb" src="'+base+'thumb.jpg" alt="\uc378\ub124\uc77c">':'';
             return '<tr><td>'+th+'</td><td>'+esc(j.id)+'</td><td>'+esc(j.name)+'</td><td><span class="badge '+esc(j.status)+'">'+esc(j.status)+'</span></td><td>'+esc(j.tries)+'</td><td>'+esc(j.worker)+'</td><td>'+(j.seconds?esc(j.seconds)+'\ucd08':'')+'</td><td>'+out+'</td></tr>';}).join('');
           el('log').innerHTML=d.logs.map(function(l){return '<div>'+esc(new Date(l.ts).toLocaleTimeString('ko-KR'))+'  '+esc(l.msg)+'</div>';}).join('');
@@ -742,6 +759,18 @@ Resources:
               .catch(function(e){el('msg').textContent=f.name+' \uc5c5\ub85c\ub4dc \uc2e4\ud328 ('+e.message+')';});
           });
         }
+        var hls;
+        function play(id){
+          var src='/outputs/'+encodeURIComponent(id)+'/hls/master.m3u8', v=el('vid');
+          el('player').hidden=false; if(hls){hls.destroy(); hls=null;}
+          if(window.Hls&&Hls.isSupported()){
+            hls=new Hls(); hls.loadSource(src); hls.attachMedia(v);
+            hls.on(Hls.Events.LEVEL_SWITCHED,function(e,d){var m=String(hls.levels[d.level].url).match(/(\d+p)\.m3u8/);
+              el('lvl').textContent='\ud604\uc7ac \ud654\uc9c8: '+(m?m[1]:d.level)+' (\ub124\ud2b8\uc6cc\ud06c \uc18d\ub3c4\uc5d0 \ub530\ub77c \uc790\ub3d9 \uc804\ud658)';});
+          } else v.src=src;  // Safari\ub294 HLS \uae30\ubcf8 \uc9c0\uc6d0
+          v.play().catch(function(){}); el('player').scrollIntoView({behavior:'smooth'});
+        }
+        el('jobs').addEventListener('click',function(e){var id=e.target.getAttribute('data-play'); if(id){e.preventDefault(); play(id);}});
         function killOne(){fetch(API+'/kill',{method:'POST'}).then(load);}
         load(); setInterval(load,4000);
         </script></body></html>
