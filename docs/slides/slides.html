@@ -46,6 +46,9 @@ h1 .b{color:var(--bl)}
 .ap{background:var(--g);border-radius:32px;flex:1;margin-top:36px;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0;padding:36px}
 .ap img{max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 0 0 1px var(--g2)}
 .ap .crop img{max-width:none;max-height:none;border-radius:0;box-shadow:none}
+.apl{font-size:28px;font-weight:800}
+.pill2{font-size:26px;font-weight:700;padding:12px 24px;border-radius:999px;background:#fff;color:var(--t2);box-shadow:0 0 0 2px var(--g2)}
+.pill2.on{background:var(--bl2);color:var(--bl);box-shadow:none}
 .cover{justify-content:center}
 .cover h1{font-size:96px}
 </style></head><body>
@@ -237,7 +240,7 @@ h1 .b{color:var(--bl)}
 <section class="s cover">
   <div class="k">부록</div>
   <h1>실제 화면 모음</h1>
-  <p class="sub">2026-12-02 실제 AWS 배포에서 찍은 화면 15장</p>
+  <p class="sub">2026-12-02 실제 AWS 배포에서 찍은 화면</p>
 </section>
 
 <!-- A1 -->
@@ -292,8 +295,15 @@ h1 .b{color:var(--bl)}
 <!-- A8 -->
 <section class="s" style="padding:80px 140px 70px">
   <div class="k">부록 08</div>
-  <h1 style="font-size:52px">워커 Auto Scaling 그룹 (2대)</h1>
-  <div class="ap"><div class="crop shot" style="width:1600px;height:150px"><img src="../screenshots/08-AutoScaling-그룹-2대.png" style="width:3136px;left:-120px;top:-130px"></div></div>
+  <h1 style="font-size:52px">실행 중인 인프라 · Auto Scaling 그룹과 RDS</h1>
+  <div class="ap" style="flex-direction:column;align-items:flex-start;justify-content:center;gap:22px;padding:44px 56px">
+    <div class="apl">Auto Scaling 그룹</div>
+    <div class="crop shot" style="width:1562px;height:106px"><img src="../screenshots/08-AutoScaling-그룹-2대.png" style="width:2227px;left:-85px;top:-92px"></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap"><span class="pill2 on">워커 2/2 정상</span><span class="pill2">최소 1 · 최대 4</span><span class="pill2">가용 영역 2곳</span><span class="pill2">API 1/1 정상 · 최대 2</span></div>
+    <div class="apl" style="margin-top:34px">RDS 데이터베이스 (작업 대기열)</div>
+    <div class="crop shot" style="width:1562px;height:74px"><img src="../screenshots/10-RDS-작업대기열DB.png" style="width:2227px;left:-85px;top:-57px"></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap"><span class="pill2 on">MySQL · db.t3.micro</span><span class="pill2">사용 가능</span><span class="pill2">us-east-1b</span><span class="pill2">인터넷 비공개</span></div>
+  </div>
 </section>
 
 <!-- A9 -->
@@ -303,44 +313,37 @@ h1 .b{color:var(--bl)}
   <div class="ap"><div class="crop shot" style="width:1595px;height:419px"><img src="../screenshots/09-CloudFront-경로별-동작.png" style="width:2274px;left:0px;top:0px"></div></div>
 </section>
 
-<!-- A10 -->
-<section class="s" style="padding:80px 140px 70px">
-  <div class="k">부록 10</div>
-  <h1 style="font-size:52px">RDS MySQL 작업 대기열 DB</h1>
-  <div class="ap"><div class="crop shot" style="width:1600px;height:104px"><img src="../screenshots/10-RDS-작업대기열DB.png" style="width:3136px;left:-120px;top:-80px"></div></div>
-</section>
-
 <!-- A11 -->
 <section class="s" style="padding:80px 140px 70px">
-  <div class="k">부록 11</div>
+  <div class="k">부록 10</div>
   <h1 style="font-size:52px">Lambda 업로드 검증 ← S3 트리거</h1>
   <div class="ap"><div class="crop shot" style="width:1595px;height:496px"><img src="../screenshots/11-Lambda-S3트리거.png" style="width:2274px;left:0px;top:0px"></div></div>
 </section>
 
 <!-- A12 -->
 <section class="s" style="padding:80px 140px 70px">
-  <div class="k">부록 12</div>
+  <div class="k">부록 11</div>
   <h1 style="font-size:52px">S3 수명 주기 → Glacier</h1>
   <div class="ap"><div class="crop shot" style="width:1595px;height:432px"><img src="../screenshots/12-S3-수명주기-Glacier.png" style="width:2274px;left:0px;top:0px"></div></div>
 </section>
 
 <!-- A13 -->
 <section class="s" style="padding:80px 140px 70px">
-  <div class="k">부록 13</div>
+  <div class="k">부록 12</div>
   <h1 style="font-size:52px">관리 화면 · 워커 2대 동시 인코딩</h1>
   <div class="ap"><div class="crop shot" style="width:1640px;height:100%;background:#fff"><img src="../screenshots/13-관리화면-오토스케일링.png" style="width:1640px;max-width:none;max-height:none;left:0;top:0;border-radius:0;box-shadow:none"></div></div>
 </section>
 
 <!-- A14 -->
 <section class="s" style="padding:80px 140px 70px">
-  <div class="k">부록 14</div>
+  <div class="k">부록 13</div>
   <h1 style="font-size:52px">Auto Scaling 활동 기록 (1→2→4대, 자동 교체)</h1>
   <div class="ap"><img src="../screenshots/14-AutoScaling-활동기록.png"></div>
 </section>
 
 <!-- A15 -->
 <section class="s" style="padding:80px 140px 70px">
-  <div class="k">부록 15</div>
+  <div class="k">부록 14</div>
   <h1 style="font-size:52px">관리 화면 · 워커 4대, 장애 복구 후</h1>
   <div class="ap"><div class="crop shot" style="width:1640px;height:100%;background:#fff"><img src="../screenshots/15-관리화면-워커4대-장애복구.png" style="width:1640px;max-width:none;max-height:none;left:0;top:0;border-radius:0;box-shadow:none"></div></div>
 </section>
