@@ -43,6 +43,7 @@
 vod-encoding-pipeline/
 ├── template.yaml   # 인프라 + 코드 전체 (CloudFormation, 이 파일 하나로 배포)
 ├── tests/          # 로직 테스트(MySQL+moto), 배포 환경 업로드 스크립트
+├── docs/diagram/   # 아키텍처 다이어그램 (.drawio, .png, 생성 스크립트 gen.py/render.sh)
 ├── README.md
 └── docs/
 ```
