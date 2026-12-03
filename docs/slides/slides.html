@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- 발표 슬라이드. 참고: 토스 앱/SLASH 톤 (흰 배경, 굵은 한글 제목, 연회색 둥근 카드, 파란색 하나만 강조, "~요" 말투)
      + assertion-evidence (제목은 결론 한 문장, 본문은 근거). 자세한 설명은 대본(대본.txt, git 제외)에.
-     PDF 만들기: sh docs/slides/render.sh -->
+     PDF 만들기: sh docs/slides/render.sh
+     발표: 크롬으로 열고 F(전체 화면), → 다음 / ← 이전. 장애 대응 장은 → 누를 때마다 카드가 하나씩 켜짐 -->
 <html lang="ko"><head><meta charset="utf-8">
 <style>
 @page{size:1920px 1080px;margin:0}
@@ -51,7 +52,21 @@ h1 .b{color:var(--bl)}
 .pill2.on{background:var(--bl2);color:var(--bl);box-shadow:none}
 .cover{justify-content:center}
 .cover h1{font-size:96px}
+
+/* 화면에서 볼 때만: 한 장씩, 화면 크기에 맞게, 애니메이션. 인쇄(PDF)에는 영향 없음 */
+@media screen{
+html,body{height:100%;background:#000;overflow:hidden}
+.s{position:absolute;left:50%;top:50%;margin:0;transform:translate(-50%,-50%) scale(var(--z,1));visibility:hidden}
+.s.on{visibility:visible}
+.s .k,.s h1,.s .sub,.s .ev>*,.s .ev .card,.s .ev .li,.s .svc>div,.s .mini,.s .ap,.s .src{opacity:0;translate:0 28px;transition:opacity .5s ease,translate .6s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--i,0)*90ms)}
+.s.on .k,.s.on h1,.s.on .sub,.s.on .ev>*,.s.on .ev .card,.s.on .ev .li,.s.on .svc>div,.s.on .mini,.s.on .ap,.s.on .src{opacity:1;translate:0 0}
+.s.on [data-step]:not(.shown){opacity:.12;translate:0 0}
+.s.on [data-step].shown{opacity:1}
+#bar{position:fixed;left:0;bottom:0;height:4px;background:var(--bl);transition:width .4s ease;z-index:9}
+@media (prefers-reduced-motion:reduce){.s *{transition:none!important}}
+}
 </style></head><body>
+<div id="bar"></div>
 
 <!-- 1 -->
 <section class="s cover">
@@ -181,10 +196,10 @@ h1 .b{color:var(--bl)}
   <div class="k">장애 대응</div>
   <h1>변환 중에 워커를 꺼도<br>작업은 <span class="b">끝까지</span> 처리돼요</h1>
   <div class="ev" style="flex-direction:column;gap:52px;margin-top:48px"><div style="display:flex;gap:24px;align-items:stretch;width:100%">
-    <div class="card"><div class="chip">도중</div><div class="h" style="color:var(--red)">워커 종료</div><div class="d">heavy-12를 변환하던<br>워커를 일부러 껐어요</div></div>
-    <div class="card"><div class="chip">2초 뒤</div><div class="h">새 워커</div><div class="d">Auto Scaling이<br>바로 새로 띄워요</div></div>
-    <div class="card"><div class="chip">5분 뒤</div><div class="h">다시 대기열로</div><div class="d">임대가 끝나서<br>작업이 풀려나요</div></div>
-    <div class="card on"><div class="chip" style="color:var(--bl)">22:40</div><div class="h">완료</div><div class="d">다른 워커가 2번째<br>시도로 끝냈어요</div></div>
+    <div class="card" data-step><div class="chip">도중</div><div class="h" style="color:var(--red)">워커 종료</div><div class="d">heavy-12를 변환하던<br>워커를 일부러 껐어요</div></div>
+    <div class="card" data-step><div class="chip">2초 뒤</div><div class="h">새 워커</div><div class="d">Auto Scaling이<br>바로 새로 띄워요</div></div>
+    <div class="card" data-step><div class="chip">5분 뒤</div><div class="h">다시 대기열로</div><div class="d">임대가 끝나서<br>작업이 풀려나요</div></div>
+    <div class="card on" data-step><div class="chip" style="color:var(--bl)">22:40</div><div class="h">완료</div><div class="d">다른 워커가 2번째<br>시도로 끝냈어요</div></div>
   </div>
     <div style="display:flex;align-items:center;gap:44px;align-self:flex-start"><div class="crop shot" style="width:1000px;height:229px"><img src="../screenshots/15-관리화면-워커4대-장애복구.png" style="width:2000px;left:-237px;top:-1001px"><div style="position:absolute;left:0;right:0;top:79px;height:76px;border:4px solid var(--bl);border-radius:8px"></div></div><div class="src" style="margin:0;font-size:26px">관리 화면 · heavy-12<br><b style="color:var(--bl)">시도 2</b>로 완료</div></div></div>
   <div class="n">10</div>
@@ -348,4 +363,26 @@ h1 .b{color:var(--bl)}
   <div class="ap"><div class="crop shot" style="width:1640px;height:100%;background:#fff"><img src="../screenshots/15-관리화면-워커4대-장애복구.png" style="width:1640px;max-width:none;max-height:none;left:0;top:0;border-radius:0;box-shadow:none"></div></div>
 </section>
 
+
+<script>
+// 화면 발표 모드: → / Space / PageDown 다음, ← / PageUp 이전, Home/End, F 전체 화면. 주소 #번호로 바로 이동
+(()=>{
+  if(matchMedia('print').matches)return;
+  const S=[...document.querySelectorAll('.s')],bar=document.getElementById('bar');
+  S.forEach(sl=>{let i=0;sl.querySelectorAll('.k,h1,.sub,.ev>*,.ev .card,.ev .li,.svc>div,.mini,.ap,.src').forEach(e=>e.style.setProperty('--i',i++))});
+  let cur=Math.min(Math.max((parseInt(location.hash.slice(1))||1)-1,0),S.length-1);
+  const fit=()=>document.documentElement.style.setProperty('--z',Math.min(innerWidth/1920,innerHeight/1080));
+  const show=n=>{S[cur].classList.remove('on');cur=Math.min(Math.max(n,0),S.length-1);
+    S[cur].querySelectorAll('[data-step]').forEach(e=>e.classList.remove('shown'));
+    S[cur].classList.add('on');bar.style.width=(cur+1)/S.length*100+'%';history.replaceState(null,'','#'+(cur+1))};
+  const next=()=>{const h=S[cur].querySelector('[data-step]:not(.shown)');h?h.classList.add('shown'):show(cur+1)};
+  const prev=()=>{const sh=S[cur].querySelectorAll('[data-step].shown');sh.length?sh[sh.length-1].classList.remove('shown'):show(cur-1)};
+  addEventListener('keydown',e=>{
+    if(['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(e.key)){e.preventDefault();next()}
+    else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)){e.preventDefault();prev()}
+    else if(e.key==='Home')show(0);else if(e.key==='End')show(S.length-1);
+    else if(e.key==='f'||e.key==='F')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()});
+  addEventListener('resize',fit);fit();show(cur);
+})();
+</script>
 </body></html>
