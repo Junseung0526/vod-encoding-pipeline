@@ -79,6 +79,9 @@ body.ov .s .zoom img{transform:none!important}
 body.ov .zcap{display:none}
 body.ov{overflow:auto}
 [data-ann]{position:relative;display:inline-block}
+[data-ann=bracket]{display:flex}
+.list[data-ann=bracket]{display:grid}
+.ann.a-hl{mix-blend-mode:multiply}
 .ann{position:absolute;pointer-events:none;overflow:visible;z-index:2}
 .ann path{fill:none;stroke-linecap:round;stroke-linejoin:round;transition:stroke-dashoffset var(--d,.7s) cubic-bezier(.6,0,.4,1)}
 #bar{position:fixed;left:0;bottom:0;height:4px;background:var(--bl);transition:width .5s cubic-bezier(.2,.8,.2,1);z-index:9}
@@ -114,7 +117,7 @@ body.embed #bar{display:none}
 <!-- 3 -->
 <section class="s">
   <div class="k">해결 방법</div>
-  <h1>받는 일과 변환하는 일을<br><span class="b" data-ann="ul">작업 대기열</span>로 나눴어요</h1>
+  <h1>받는 일과 변환하는 일을<br><span class="b" data-ann="hl">작업 대기열</span>로 나눴어요</h1>
   <div class="ev">
     <div class="card"><div class="h">API 서버</div><div class="d">영상 정보를 받아<br>대기열에 넣고 바로 응답</div></div>
     <div data-step style="display:flex;align-items:center;gap:36px;flex:2"><div style="font-size:60px;color:var(--t3)">→</div>
@@ -135,7 +138,7 @@ body.embed #bar{display:none}
 <!-- 5 -->
 <section class="s">
   <div class="k">구성</div>
-  <h1>AWS 서비스 15개를<br><span class="b" data-ann="circle">파일 하나</span>로 12분 만에 배포해요</h1>
+  <h1>AWS 서비스 15개를<br><span class="b" data-ann="box">파일 하나</span>로 12분 만에 배포해요</h1>
   <div style="position:absolute;right:140px;top:110px;text-align:right"><div class="crop shot" style="width:713px;height:122px"><img src="../screenshots/05-CloudFormation-리소스.png" style="width:1048px;left:-7px;top:-72px"></div><div class="src">리소스 41개 CREATE_COMPLETE (실제 콘솔)</div></div>
   <div class="ev" style="margin-top:64px">
     <div class="svc">
@@ -162,13 +165,13 @@ body.embed #bar{display:none}
 <!-- 6 -->
 <section class="s">
   <div class="k">제약</div>
-  <h1>실습 환경에서 막힌 서비스는<br><span class="b" data-ann="ul">직접 만들어서</span> 대신했어요</h1>
+  <h1>실습 환경에서 막힌 서비스는<br><span class="b" data-ann="hl">직접 만들어서</span> 대신했어요</h1>
   <div class="ev">
     <div class="list">
-      <div class="li"><span class="x">SQS</span><span class="ar">→</span><span>RDS 대기열 · 5분 임대 · 3번 재시도</span></div>
-      <div class="li"><span class="x">API Gateway</span><span class="ar">→</span><span>ALB + EC2 API 서버</span></div>
-      <div class="li"><span class="x">EC2 종료 권한</span><span class="ar">→</span><span>DB에 종료 요청, 워커가 스스로 종료</span></div>
-      <div class="li"><span class="x">SNS 발송 권한</span><span class="ar">→</span><span>S3 이벤트 · 알람 · ASG를 SNS에 직접 연결</span></div>
+      <div class="li"><span class="x"><span data-ann="cross">SQS</span></span><span class="ar">→</span><span>RDS 대기열 · 5분 임대 · 3번 재시도</span></div>
+      <div class="li"><span class="x"><span data-ann="strike">API Gateway</span></span><span class="ar">→</span><span>ALB + EC2 API 서버</span></div>
+      <div class="li"><span class="x"><span data-ann="strike">EC2 종료 권한</span></span><span class="ar">→</span><span>DB에 종료 요청, 워커가 스스로 종료</span></div>
+      <div class="li"><span class="x"><span data-ann="strike">SNS 발송 권한</span></span><span class="ar">→</span><span>S3 이벤트 · 알람 · ASG를 SNS에 직접 연결</span></div>
     </div>
   </div>
   <div class="n">6</div>
@@ -177,11 +180,11 @@ body.embed #bar{display:none}
 <!-- 7 -->
 <section class="s">
   <div class="k">업로드 · 검증</div>
-  <h1>확장자만 바꾼 가짜 영상은<br><span class="b">Lambda가</span> 걸러내요</h1>
+  <h1>확장자만 바꾼 가짜 영상은<br><span class="b" data-ann="hl">Lambda가</span> 걸러내요</h1>
   <div class="ev">
     <div class="card"><div class="h">S3로 바로 업로드</div><div class="d">서명된 주소로 올려서<br>큰 파일이 서버를 안 거쳐요</div></div>
     <div class="card"><div class="h">100MB · 영상만</div><div class="d">크기와 형식을<br>서명 조건으로 제한해요</div></div>
-    <div class="card on"><div class="h"><span data-ann="circle">진짜 영상인지</span></div><div class="d">파일 앞부분 바이트를 보고<br>아니면 바로 실패 처리해요</div></div>
+    <div class="card on"><div class="h"><span data-ann="box">진짜 영상인지</span></div><div class="d">파일 앞부분 바이트를 보고<br>아니면 바로 실패 처리해요</div></div>
   </div>
   <div class="n">7</div>
 </section>
@@ -204,7 +207,7 @@ body.embed #bar{display:none}
   <h1>일이 몰리자 워커가<br><span class="b" data-ann="ul">1대에서 4대로</span> 늘었어요</h1>
   <div class="ev" style="gap:64px">
     <div><div class="crop shot" style="width:1139px;height:476px"><img src="../screenshots/14-AutoScaling-활동기록.png" style="width:2666px;left:-748px;top:-476px"></div><div class="src">Auto Scaling 활동 기록 (실제 콘솔)</div></div>
-    <div style="display:flex;flex-direction:column;gap:20px;flex:1">
+    <div style="display:flex;flex-direction:column;gap:20px;flex:1" data-ann="bracket">
       <div class="mini"><b>1<small>대</small></b><span>무거운 영상 16개<em>시작</em></span></div>
       <div class="mini" data-step><b>2<small>대</small></b><span>CPU 50% 넘음<em>22:31</em></span></div>
       <div class="mini on" data-step><b data-ann="circle">4<small>대</small></b><span>계속 바빠서 최대로<em>22:33</em></span></div>
@@ -218,7 +221,7 @@ body.embed #bar{display:none}
   <div class="k">장애 대응</div>
   <h1>변환 중에 워커를 꺼도<br>작업은 <span class="b" data-ann="ul">끝까지</span> 처리돼요</h1>
   <div class="ev" style="flex-direction:column;gap:52px;margin-top:48px"><div style="display:flex;gap:24px;align-items:stretch;width:100%">
-    <div class="card" data-step><div class="chip">도중</div><div class="h" style="color:var(--red)">워커 종료</div><div class="d">heavy-12를 변환하던<br>워커를 일부러 껐어요</div></div>
+    <div class="card" data-step><div class="chip">도중</div><div class="h" style="color:var(--red)"><span data-ann="cross">워커 종료</span></div><div class="d">heavy-12를 변환하던<br>워커를 일부러 껐어요</div></div>
     <div class="card" data-step><div class="chip">2초 뒤</div><div class="h">새 워커</div><div class="d">Auto Scaling이<br>바로 새로 띄워요</div></div>
     <div class="card" data-step><div class="chip">5분 뒤</div><div class="h">다시 대기열로</div><div class="d">임대가 끝나서<br>작업이 풀려나요</div></div>
     <div class="card on" data-step><div class="chip" style="color:var(--bl)">22:40</div><div class="h">완료</div><div class="d">다른 워커가 2번째<br>시도로 끝냈어요</div></div>
@@ -252,9 +255,9 @@ body.embed #bar{display:none}
 <!-- 13 -->
 <section class="s">
   <div class="k">결과</div>
-  <h1>실제 AWS에서 <span class="b" data-ann="ul">전부</span> 확인했어요</h1>
+  <h1>실제 AWS에서 <span class="b" data-ann="circle">전부</span> 확인했어요</h1>
   <div class="ev">
-    <div class="list">
+    <div class="list" data-ann="bracket">
       <div class="li" style="grid-template-columns:380px 1fr"><span style="color:var(--t2)">배포</span><span>12분 · 리소스 41개</span></div>
       <div class="li" style="grid-template-columns:380px 1fr"><span style="color:var(--t2)">인코딩 + HLS</span><span>영상당 16~50초 · 720p ↔ 360p 전환</span></div>
       <div class="li" style="grid-template-columns:380px 1fr"><span style="color:var(--t2)">가짜 영상</span><span>바로 실패 처리</span></div>
@@ -405,24 +408,32 @@ function count(sl){ // 큰 숫자 카운트업
     const end=t.__v??(t.__v=t.nodeValue), to=parseFloat(end), dec=(end.split('.')[1]||'').length; if(isNaN(to)) return;
     const t0=performance.now(), d=900; (function f(now){const k=Math.min((now-t0)/d,1), e=1-Math.pow(1-k,3);
       t.nodeValue=k<1?(to*e).toFixed(dec):end; if(k<1) requestAnimationFrame(f)})(t0)})}
-function annotate(){ // 손글씨 동그라미·밑줄: 보이는 것부터 순서대로 그림
+function annotate(){ // 손그림 포인트 (Rough Notation 7가지: 밑줄·동그라미·박스·형광펜·취소선·X·괄호)
+  const ns='http://www.w3.org/2000/svg', r=()=>Math.random()-.5, RED='#e5303f', BLUE='#2f6fe0';
+  const ln=(x0,y0,x1,y1,j=2)=>`M${x0+r()*j} ${y0+r()*j} Q${(x0+x1)/2+r()*j*2} ${(y0+y1)/2+r()*j*2} ${x1+r()*j} ${y1+r()*j}`;
+  const shape={ // 각 스타일: 두 번(p=0,1) 겹쳐 그림 → [d, 색, 굵기]
+    ul:(w,h,p)=>[`M${-6+p*w*.06} ${h+2+p*5+r()*2} C${w*.3} ${h+5+p*5+r()*3},${w*.7} ${h+p*5+r()*3},${w+6-p*w*.1} ${h+2+p*5+r()*2}`,BLUE,p?5:8],
+    circle:(w,h,p)=>{const cx=w/2,cy=h/2,rx=(w/2+Math.max(12,h*.28))*(1+p*.04),ry=(h/2+Math.max(5,h*.14))*(1-p*.03),tilt=-.06+p*.05,a0=-2.5+p*.5+r()*.2;let d='';
+      for(let k=0;k<=72;k++){const u=k/72,a=a0+u*Math.PI*(p?2.05:2.18),g=1+.06*u,x=Math.cos(a)*rx*g,y=Math.sin(a)*ry*g;
+        d+=(k?'L':'M')+(cx+x*Math.cos(tilt)-y*Math.sin(tilt)).toFixed(1)+' '+(cy+x*Math.sin(tilt)+y*Math.cos(tilt)).toFixed(1)}return [d,RED,p?5:7]},
+    box:(w,h,p)=>{const m=24+p*4,x0=-m,y0=-m*.45,x1=w+m,y1=h+m*.45;return [ln(x0-4,y0,x1+3,y0)+ln(x1,y0-4,x1,y1+3)+ln(x1+4,y1,x0-3,y1)+ln(x0,y1+4,x0,y0-3),RED,p?4:6]},
+    hl:(w,h,p)=>p?null:[`M-6 ${h*.58} C${w*.3} ${h*.52+r()*4},${w*.7} ${h*.62+r()*4},${w+6} ${h*.55}`,'#ffd43b',h*.72],
+    strike:(w,h,p)=>p?null:[ln(-8,h*.55,w+8,h*.5,3),RED,6],
+    cross:(w,h,p)=>[p?ln(-8,h+4,w+8,-4,3):ln(-8,-4,w+8,h+4,3),RED,6],
+    bracket:(w,h,p)=>[p?`M${w+16} -6 L${w+32+r()*3} -4 L${w+32+r()*3} ${h+4} L${w+16} ${h+6}`:`M-16 -6 L${-32+r()*3} -4 L${-32+r()*3} ${h+4} L-16 ${h+6}`,BLUE,6],
+  };
   let i=0;
   S[cur].querySelectorAll('[data-ann]').forEach(el=>{
     if(el.querySelector(':scope>.ann')||el.closest('[data-step]:not(.shown)')) return;
-    const w=el.offsetWidth,h=el.offsetHeight,t=el.dataset.ann,ns='http://www.w3.org/2000/svg',r=()=>Math.random()-.5;
-    const svg=document.createElementNS(ns,'svg');svg.setAttribute('class','ann');svg.setAttribute('filter','url(#pencil)');
+    const w=el.offsetWidth,h=el.offsetHeight,t=el.dataset.ann,f=shape[t]; if(!f) return;
+    const svg=document.createElementNS(ns,'svg');svg.setAttribute('class','ann a-'+t);svg.setAttribute('filter','url(#pencil)');
     Object.assign(svg.style,{left:'0',top:'0',width:w+'px',height:h+'px'});el.appendChild(svg);
-    const circ=t==='circle', col=circ?'#e5303f':'#2f6fe0', delay=(el.closest('[data-step]')?250:900)+i++*500;
-    [0,1].forEach(p=>{ // 두 번 겹쳐 그려서 연필로 덧칠한 느낌
-      let d='';
-      if(circ){const cx=w/2,cy=h/2,rx=(w/2+Math.max(12,h*.28))*(1+p*.04),ry=(h/2+Math.max(5,h*.14))*(1-p*.03),tilt=-.06+p*.05,a0=-2.5+p*.5+r()*.2,n=72;
-        for(let k=0;k<=n;k++){const u=k/n,a=a0+u*Math.PI*(p?2.05:2.18),g=1+.06*u,x=Math.cos(a)*rx*g,y=Math.sin(a)*ry*g;
-          d+=(k?'L':'M')+(cx+x*Math.cos(tilt)-y*Math.sin(tilt)).toFixed(1)+' '+(cy+x*Math.sin(tilt)+y*Math.cos(tilt)).toFixed(1)}}
-      else{const y=h+2+p*5,x0=-6+p*w*.06,x1=w+6-p*w*.1;d=`M${x0} ${y+r()*2} C${w*.3} ${y+3+r()*3},${w*.7} ${y-2+r()*3},${x1} ${y+r()*2}`}
-      const pa=document.createElementNS(ns,'path');pa.setAttribute('d',d);pa.setAttribute('stroke',col);
-      pa.setAttribute('stroke-width',circ?(p?5:7):(p?5:8));pa.setAttribute('stroke-opacity',p?.7:.95);svg.appendChild(pa);
-      const L=pa.getTotalLength();pa.style.strokeDasharray=L;pa.style.strokeDashoffset=L;pa.style.setProperty('--d',p?'.45s':'.7s');
-      setTimeout(()=>{pa.style.strokeDashoffset=0},delay+p*650)});
+    const delay=(el.closest('[data-step]')?250:900)+i++*450;
+    [0,1].forEach(p=>{const sp=f(w,h,p); if(!sp) return; const [d,col,sw]=sp;
+      const pa=document.createElementNS(ns,'path');pa.setAttribute('d',d);pa.setAttribute('stroke',col);pa.setAttribute('stroke-width',sw);
+      pa.setAttribute('stroke-opacity',t==='hl'?.55:p?.7:.95); if(t==='hl') pa.setAttribute('stroke-linecap','butt'); svg.appendChild(pa);
+      const L=pa.getTotalLength();pa.style.strokeDasharray=L;pa.style.strokeDashoffset=L;pa.style.setProperty('--d',p?'.45s':t==='hl'?'.6s':'.7s');
+      setTimeout(()=>{pa.style.strokeDashoffset=0},delay+p*(t==='cross'?380:600))});
   });
 }
 function sync(){ // 단계 상태 → 확대/캡션/강조
