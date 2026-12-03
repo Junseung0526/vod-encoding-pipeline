@@ -9,12 +9,12 @@
 
 ## 현재 상태 (2026-12-03)
 
-- **Learner Lab용 정석 구조로 전환** (SQS+DLQ, API Gateway+Lambda, DynamoDB, 대기열 길이 기준 자동 확장). Learner Lab에 실제 배포해서 업로드·HLS·가짜 영상 거부·자동 확장(1→4대)·워커 교체까지 확인 → [06-테스트-기록](docs/06-테스트-기록.md)
+- **Learner Lab용 정석 구조로 전환** (SQS+DLQ, API Gateway+Lambda, DynamoDB, 대기열 길이 기준 자동 확장). Learner Lab에 실제 배포해서 업로드·HLS·가짜 영상 거부·자동 확장(1→3→4대)·워커 교체·인코딩 중 장애 복구(시도 2)·DLQ 처리·자동 축소(4→1대)까지 확인 → [06-테스트-기록](docs/06-테스트-기록.md)
 - 이전 샌드박스 버전(RDS 대기열 + ALB + CloudFront)으로는 업로드·HLS·자동 확장·장애 복구·메일까지 실제로 확인함
 - 아키텍처 다이어그램: [PNG](docs/diagram/architecture.png) / [`docs/diagram/architecture.drawio`](docs/diagram/architecture.drawio) ([app.diagrams.net](https://app.diagrams.net)에서 열기)
 - 발표용 화면 캡처: [`docs/screenshots/`](docs/screenshots/README.md) (01~15는 이전 샌드박스 버전, 16~ 새 버전)
-- 발표 슬라이드: `docs/slides/slides.html`을 크롬으로 열고 F 전체 화면, ← → 넘기기, O 전체 보기, P 발표자 화면(대본·타이머), 숫자+Enter 이동. 백업 [`발표자료.pdf`](docs/slides/발표자료.pdf) (본편 14장 + 부록 14장)
-- 남은 일: 슬라이드·대본 갱신, 시연 녹화 → [05-할일](docs/05-할일.md)
+- 발표 슬라이드: `docs/slides/slides.html`을 크롬으로 열고 F 전체 화면, ← → 넘기기, O 전체 보기, P 발표자 화면(대본·타이머), 숫자+Enter 이동. 백업 [`발표자료.pdf`](docs/slides/발표자료.pdf) (본편 14장 + 부록 17장)
+- 남은 일: 알림 메일 도착 확인, 시연 녹화, 발표 전날 재배포 → [05-할일](docs/05-할일.md)
 
 ## 이어서 작업하는 사람(또는 AI)에게
 
@@ -39,7 +39,7 @@
 | [docs/04-시연-시나리오.md](docs/04-시연-시나리오.md) | 발표 순서(슬라이드 기준)와 시연 순서, 예상 질문 |
 | [docs/05-할일.md](docs/05-할일.md) | 현재 상태와 남은 작업 |
 | [docs/06-테스트-기록.md](docs/06-테스트-기록.md) | 로컬·실제 환경 테스트 결과, 배포 중 만난 문제와 해결 |
-| [docs/slides/발표자료.pdf](docs/slides/발표자료.pdf) | 발표 슬라이드 본편 14장 + 부록(실제 화면 14장) (다시 만들기: `sh docs/slides/render.sh`) |
+| [docs/slides/발표자료.pdf](docs/slides/발표자료.pdf) | 발표 슬라이드 본편 14장 + 부록(실제 화면 17장) (다시 만들기: `sh docs/slides/render.sh`) |
 
 ## 파일
 
