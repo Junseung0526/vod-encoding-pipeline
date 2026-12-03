@@ -13,7 +13,7 @@
 - 크레딧 절약을 위해 **스택은 삭제한 상태**. 발표 전날 [배포 가이드](docs/03-배포-가이드.md)대로 다시 배포 (약 12분)
 - 아키텍처 다이어그램: [PNG](docs/diagram/architecture.png) / [`docs/diagram/architecture.drawio`](docs/diagram/architecture.drawio) ([app.diagrams.net](https://app.diagrams.net)에서 열기)
 - 발표용 화면 캡처: [`docs/screenshots/`](docs/screenshots/README.md) (15장)
-- 발표 슬라이드: [`docs/slides/발표자료.pdf`](docs/slides/발표자료.pdf) (본편 14장 + 부록 14장)
+- 발표 슬라이드: `docs/slides/slides.html`을 크롬으로 열고 F(전체 화면), ← → 로 넘기기 (애니메이션 포함). 백업 [`발표자료.pdf`](docs/slides/발표자료.pdf) (본편 14장 + 부록 14장)
 - 남은 일: 시연 녹화, 발표 전날 재배포·리허설 → [05-할일](docs/05-할일.md)
 
 ## 이어서 작업하는 사람(또는 AI)에게
