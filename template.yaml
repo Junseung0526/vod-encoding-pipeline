@@ -1,30 +1,22 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: VOD Encoding Pipeline - CloudFront -> ALB API tier -> RDS job queue -> auto-scaling EC2 ffmpeg workers -> S3/CloudFront delivery (AWS Academy Cloud Architecting Sandbox)
+Description: VOD Encoding Pipeline - S3 upload -> Lambda check -> SQS (+DLQ) -> auto-scaling EC2 ffmpeg workers -> S3, API Gateway + Lambda + DynamoDB (AWS Academy Learner Lab; CloudFront is not allowed there)
 
 Parameters:
   AlertEmail:
     Type: String
     Description: Email for encode done/failed and worker scaling alerts (click Confirm in the subscription email after deploy)
-  DbPassword:
+  LabRoleName:
     Type: String
-    NoEcho: true
-    MinLength: 8
-    MaxLength: 41
-    AllowedPattern: '[A-Za-z0-9]+'
-    ConstraintDescription: letters and digits only, 8+ characters
-    Description: RDS (MySQL) master password, letters/digits 8+ characters
-  LambdaRoleName:
-    Type: String
-    Default: lambda-run-role
-    Description: Existing IAM role for Lambda (sandbox IAM is read-only; logs + S3 Get/Put)
+    Default: LabRole
+    Description: Pre-created role for Lambda (Learner Lab cannot create IAM roles)
   InstanceProfileName:
     Type: String
-    Default: myS3Role
-    Description: Existing instance profile for EC2 (only profile attachable in the sandbox; full S3)
+    Default: LabInstanceProfile
+    Description: Pre-created instance profile for EC2 workers (holds LabRole)
   InstanceType:
     Type: String
     Default: t3.small
-    AllowedValues: [t3.micro, t3.small, t3.medium]
+    AllowedValues: [t3.micro, t3.small, t3.medium, t3.large]
   EnableCloudTrail:
     Type: String
     Default: 'true'
@@ -38,7 +30,7 @@ Conditions:
   UseCloudTrail: !Equals [!Ref EnableCloudTrail, 'true']
 
 Resources:
-  # ----------  (VPC) ----------
+  # ---------- network (VPC: workers only) ----------
   Vpc:
     Type: AWS::EC2::VPC
     Properties:
@@ -78,68 +70,60 @@ Resources:
   Subnet2Rt:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties: { SubnetId: !Ref Subnet2, RouteTableId: !Ref RouteTable }
-  AlbSg:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: ALB - HTTP (CloudFront origin)
-      VpcId: !Ref Vpc
-      # shortcut:  , CloudFront   ( ID)
-      SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }]
-  ApiSg:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: API servers - HTTP only from ALB
-      VpcId: !Ref Vpc
-      SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref AlbSg }]
   WorkerSg:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: Encoding workers - no inbound, outbound only
       VpcId: !Ref Vpc
-  DbSg:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: RDS - MySQL only from API servers and workers
-      VpcId: !Ref Vpc
-      SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 3306, ToPort: 3306, SourceSecurityGroupId: !Ref ApiSg }
-        - { IpProtocol: tcp, FromPort: 3306, ToPort: 3306, SourceSecurityGroupId: !Ref WorkerSg }
 
-  # ----------  :   +  (RDS MySQL) ----------
-  DbSubnetGroup:
-    Type: AWS::RDS::DBSubnetGroup
+  # ---------- queue: SQS + dead-letter queue ----------
+  JobQueue: # visibility 5 min = a dead worker's job comes back after 5 min; 3 receives -> DLQ
+    Type: AWS::SQS::Queue
     Properties:
-      DBSubnetGroupDescription: VOD job database
-      SubnetIds: [!Ref Subnet1, !Ref Subnet2]
-  Db: # : db.t3.micro~medium,  AZ/
-    Type: AWS::RDS::DBInstance
-    DeletionPolicy: Delete
-    UpdateReplacePolicy: Delete
-    Properties:
-      Engine: mysql
-      DBInstanceClass: db.t3.micro
-      AllocatedStorage: '20'
-      StorageType: gp2
-      DBName: vod
-      MasterUsername: vodadmin
-      MasterUserPassword: !Ref DbPassword
-      DBSubnetGroupName: !Ref DbSubnetGroup
-      VPCSecurityGroups: [!Ref DbSg]
-      PubliclyAccessible: false
-      MultiAZ: false
-      BackupRetentionPeriod: 0
-      EnablePerformanceInsights: false
+      VisibilityTimeout: 300
+      ReceiveMessageWaitTimeSeconds: 20
+      RedrivePolicy: { deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn, maxReceiveCount: 3 }
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties: { MessageRetentionPeriod: 1209600 }
 
-  # ----------  (S3 + Glacier) ----------
+  # ---------- state: DynamoDB ----------
+  JobsTable: # one item per video
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: id, AttributeType: S }]
+      KeySchema: [{ AttributeName: id, KeyType: HASH }]
+  WorkersTable: # worker heartbeats, expire by TTL
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: id, AttributeType: S }]
+      KeySchema: [{ AttributeName: id, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+  LogsTable: # event log for the admin page, newest first by ts
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }, { AttributeName: ts, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: ts, KeyType: RANGE }]
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  # ---------- storage (S3 + Glacier) ----------
   MediaBucket:
     Type: AWS::S3::Bucket
-    DependsOn: [ValidatePerm, AlertTopicPolicy] # S3
+    DependsOn: [ValidatePerm, AlertTopicPolicy]
     Properties:
       BucketName: !Sub '${AWS::StackName}-media-${AWS::AccountId}'
       CorsConfiguration:
-        CorsRules: [{ AllowedMethods: [POST], AllowedOrigins: ['*'], AllowedHeaders: ['*'] }]
+        CorsRules: [{ AllowedMethods: [POST, GET, HEAD], AllowedOrigins: ['*'], AllowedHeaders: ['*'] }]
+      PublicAccessBlockConfiguration: # bucket policy may make outputs/ public; ACLs stay blocked
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
       LifecycleConfiguration:
-        Rules: # Glacier
+        Rules: # originals -> Glacier after 1 day
           - Id: archive-originals
             Status: Enabled
             Prefix: uploads/
@@ -149,7 +133,7 @@ Resources:
           - Event: s3:ObjectCreated:*
             Function: !GetAtt ValidateFn.Arn
             Filter: { S3Key: { Rules: [{ Name: prefix, Value: uploads/ }] } }
-        TopicConfigurations: # ()  = , failed/  =
+        TopicConfigurations: # thumbnail written last = done mail, failed/ marker = failed mail
           - Event: s3:ObjectCreated:*
             Topic: !Ref AlertTopic
             Filter: { S3Key: { Rules: [{ Name: prefix, Value: outputs/ }, { Name: suffix, Value: thumb.jpg }] } }
@@ -162,35 +146,49 @@ Resources:
       Bucket: !Ref MediaBucket
       PolicyDocument:
         Statement:
-          - Effect: Allow
-            Principal: { Service: cloudfront.amazonaws.com }
+          - Effect: Allow # only results are public; originals (uploads/), index.html, failed/ stay private
+            Principal: '*'
             Action: s3:GetObject
-            # (uploads/)  (meta/)
-            Resource: [!Sub '${MediaBucket.Arn}/index.html', !Sub '${MediaBucket.Arn}/outputs/*']
-            Condition: { StringEquals: { 'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Cdn}' } }
+            Resource: !Sub '${MediaBucket.Arn}/outputs/*'
 
-  # ----------   (S3   Lambda) ----------
-  ValidateFn: # 16     meta/<ID>.json (S3 Get/Put  )
+  # ---------- upload check (S3 event -> Lambda -> SQS) ----------
+  ValidateFn: # reads the first 16 bytes; real video -> queue, otherwise -> FAILED
     Type: AWS::Lambda::Function
     Properties:
       Runtime: python3.12
       Handler: index.handler
       Timeout: 10
-      Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LambdaRoleName}'
+      Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LabRoleName}'
+      Environment:
+        Variables: { JOBS: !Ref JobsTable, LOGS: !Ref LogsTable, QUEUE: !Ref JobQueue }
       Code:
         ZipFile: |
-          import json, urllib.parse, boto3
-          s3 = boto3.client('s3')
+          import json, os, time, urllib.parse, boto3
+          from datetime import datetime, timezone
+          s3, sqs, ddb = boto3.client('s3'), boto3.client('sqs'), boto3.resource('dynamodb')
+          JOBS, LOGS = ddb.Table(os.environ['JOBS']), ddb.Table(os.environ['LOGS'])
           SIGNATURES = [(4, b'ftyp', 'mp4/mov'), (0, b'\x1aE\xdf\xa3', 'webm/mkv'), (0, b'RIFF', 'avi')]
           def container(head):
               return next((name for off, sig, name in SIGNATURES if head[off:off + len(sig)] == sig), None)
+          def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+          def log(msg): LOGS.put_item(Item={'pk': 'log', 'ts': now(), 'msg': msg[:255], 'ttl': int(time.time()) + 86400})
           def handler(e, c):
               for r in e.get('Records', []):
                   bucket, key = r['s3']['bucket']['name'], urllib.parse.unquote_plus(r['s3']['object']['key'])
+                  job = key.split('/', 1)[1]
                   kind = container(s3.get_object(Bucket=bucket, Key=key, Range='bytes=0-15')['Body'].read())
-                  s3.put_object(Bucket=bucket, Key='meta/%s.json' % key.split('/', 1)[1], ContentType='application/json',
-                                Body=json.dumps({'valid': kind is not None, 'container': kind, 'size': r['s3']['object'].get('size')}))
-                  print(key, kind)
+                  if kind:
+                      JOBS.update_item(Key={'id': job}, UpdateExpression='SET #s = :q', ExpressionAttributeNames={'#s': 'status'},
+                                       ExpressionAttributeValues={':q': 'QUEUED'})
+                      sqs.send_message(QueueUrl=os.environ['QUEUE'], MessageBody=job)
+                      log('%s \ub300\uae30\uc5f4 \ub4f1\ub85d (%s)' % (job, kind))
+                  else:
+                      err = '\uc601\uc0c1 \ud30c\uc77c\uc774 \uc544\ub2d8 (\uc5c5\ub85c\ub4dc \uac80\uc99d \uc2e4\ud328)'
+                      JOBS.update_item(Key={'id': job}, UpdateExpression='SET #s = :f, #e = :e', ExpressionAttributeNames={'#s': 'status', '#e': 'error'},
+                                       ExpressionAttributeValues={':f': 'FAILED', ':e': err})
+                      s3.put_object(Bucket=bucket, Key='failed/%s.json' % job, ContentType='application/json',
+                                    Body=json.dumps({'job': job, 'error': err}, ensure_ascii=False))
+                      log('%s \uc601\uc0c1 \ud30c\uc77c\uc774 \uc544\ub2c8\ub77c\uc11c \uac70\ubd80' % job)
   ValidatePerm:
     Type: AWS::Lambda::Permission
     Properties:
@@ -200,46 +198,127 @@ Resources:
       SourceArn: !Sub 'arn:aws:s3:::${AWS::StackName}-media-${AWS::AccountId}'
       SourceAccount: !Ref AWS::AccountId
 
-  # ----------  (CloudFront:  S3, /api/*  ALB) ----------
-  Oac:
-    Type: AWS::CloudFront::OriginAccessControl
+  # ---------- dead letters (3 tries failed -> DLQ -> Lambda marks FAILED + mail) ----------
+  DeadLetterFn:
+    Type: AWS::Lambda::Function
     Properties:
-      OriginAccessControlConfig:
-        Name: !Sub '${AWS::StackName}-oac'
-        OriginAccessControlOriginType: s3
-        SigningBehavior: always
-        SigningProtocol: sigv4
-  Cdn:
-    Type: AWS::CloudFront::Distribution
-    Properties:
-      DistributionConfig:
-        Enabled: true
-        DefaultRootObject: index.html
-        Origins:
-          - Id: s3
-            DomainName: !GetAtt MediaBucket.RegionalDomainName
-            S3OriginConfig: { OriginAccessIdentity: '' }
-            OriginAccessControlId: !GetAtt Oac.Id
-          - Id: api
-            DomainName: !GetAtt Alb.DNSName
-            CustomOriginConfig: { HTTPPort: 80, OriginProtocolPolicy: http-only }
-        DefaultCacheBehavior:
-          TargetOriginId: s3
-          ViewerProtocolPolicy: redirect-to-https
-          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
-        CacheBehaviors:
-          - PathPattern: api/*
-            TargetOriginId: api
-            ViewerProtocolPolicy: https-only
-            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
-            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
-            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 10
+      Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LabRoleName}'
+      Environment:
+        Variables: { JOBS: !Ref JobsTable, LOGS: !Ref LogsTable, BUCKET: !Sub '${AWS::StackName}-media-${AWS::AccountId}' }
+      Code:
+        ZipFile: |
+          import json, os, time, boto3
+          from datetime import datetime, timezone
+          s3, ddb = boto3.client('s3'), boto3.resource('dynamodb')
+          JOBS, LOGS = ddb.Table(os.environ['JOBS']), ddb.Table(os.environ['LOGS'])
+          ERR = '3\ubc88 \uc2dc\ub3c4\ud588\uc9c0\ub9cc \uc2e4\ud328 (DLQ)'
+          def handler(e, c):
+              for r in e.get('Records', []):
+                  job = r['body']
+                  try:
+                      JOBS.update_item(Key={'id': job}, UpdateExpression='SET #s = :f, #e = :e', ConditionExpression='#s <> :d',
+                                       ExpressionAttributeNames={'#s': 'status', '#e': 'error'}, ExpressionAttributeValues={':f': 'FAILED', ':e': ERR, ':d': 'DONE'})
+                  except ddb.meta.client.exceptions.ConditionalCheckFailedException:
+                      continue  # finished after all
+                  s3.put_object(Bucket=os.environ['BUCKET'], Key='failed/%s.json' % job, ContentType='application/json',
+                                Body=json.dumps({'job': job, 'error': ERR}, ensure_ascii=False))
+                  LOGS.put_item(Item={'pk': 'log', 'ts': datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
+                                      'msg': '%s DLQ\ub85c \uc774\ub3d9 - \uc911\ub2e8' % job, 'ttl': int(time.time()) + 86400})
+  DeadLetterMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties: { EventSourceArn: !GetAtt DeadLetterQueue.Arn, FunctionName: !Ref DeadLetterFn, BatchSize: 10 }
 
-  # ----------  (SNS) +  (CloudWatch) ----------
+  # ---------- API (API Gateway HTTP API -> Lambda) ----------
+  ApiFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 10
+      Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LabRoleName}'
+      Environment:
+        Variables:
+          BUCKET: !Sub '${AWS::StackName}-media-${AWS::AccountId}'
+          JOBS: !Ref JobsTable
+          WORKERS: !Ref WorkersTable
+          LOGS: !Ref LogsTable
+          GROUP: !Sub '${AWS::StackName}-workers'
+      Code:
+        ZipFile: |
+          import json, os, random, time, uuid, boto3
+          from datetime import datetime, timezone
+          from boto3.dynamodb.conditions import Key
+          from botocore.config import Config
+          E = os.environ; REGION = E['AWS_REGION']
+          s3 = boto3.client('s3', region_name=REGION, endpoint_url='https://s3.%s.amazonaws.com' % REGION, config=Config(signature_version='s3v4', s3={'addressing_style': 'virtual'}))
+          ddb, asg = boto3.resource('dynamodb'), boto3.client('autoscaling')
+          JOBS, WORKERS, LOGS = ddb.Table(E['JOBS']), ddb.Table(E['WORKERS']), ddb.Table(E['LOGS'])
+          MAX_BYTES = 100 * 1024 * 1024
+          def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+          def scan(t):
+              items, kw = [], {}
+              while True:
+                  r = t.scan(**kw); items += r['Items']
+                  if 'LastEvaluatedKey' not in r: return items
+                  kw['ExclusiveStartKey'] = r['LastEvaluatedKey']
+          def status(q):
+              jobs, t = scan(JOBS), time.time()  # shortcut: full scan, fine for a demo; add a GSI on status/created past ~1000 jobs
+              n = lambda s: sum(j['status'] == s for j in jobs)
+              ws = [dict(w, state='running' if t - float(w['seen']) < 30 else 'offline') for w in scan(WORKERS) if t - float(w['seen']) < 120]
+              logs = LOGS.query(KeyConditionExpression=Key('pk').eq('log'), ScanIndexForward=False, Limit=15)['Items']
+              return 200, {'workers': sorted(ws, key=lambda w: w['id']), 'waiting': n('QUEUED'), 'encoding': n('ENCODING'), 'failed': n('FAILED'),
+                           'jobs': sorted(jobs, key=lambda j: j['id'], reverse=True)[:15], 'logs': logs}
+          def upload(q):
+              name = (q.get('name') or 'video')[:100]
+              job = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S-') + uuid.uuid4().hex[:6]
+              post = s3.generate_presigned_post(E['BUCKET'], 'uploads/' + job, ExpiresIn=300,
+                                                Conditions=[['content-length-range', 1, MAX_BYTES], ['starts-with', '$Content-Type', 'video/']])
+              JOBS.put_item(Item={'id': job, 'name': name, 'status': 'UPLOADING', 'tries': 0, 'created': now()})
+              return 200, {'job': job, 'post': post}
+          def kill(q):  # real failure: terminate a running worker; Auto Scaling replaces it, SQS redelivers its job
+              g = asg.describe_auto_scaling_groups(AutoScalingGroupNames=[E['GROUP']])['AutoScalingGroups']
+              alive = [i['InstanceId'] for g1 in g for i in g1['Instances'] if i['LifecycleState'] == 'InService']
+              if not alive: return 409, {'error': 'no worker'}
+              v = random.choice(alive)
+              asg.terminate_instance_in_auto_scaling_group(InstanceId=v, ShouldDecrementDesiredCapacity=False)
+              LOGS.put_item(Item={'pk': 'log', 'ts': now(), 'msg': '\uc6cc\ucee4 %s \uc885\ub8cc (\uc7a5\uc560 \ud14c\uc2a4\ud2b8)' % v, 'ttl': int(time.time()) + 86400})
+              return 200, {'terminating': v}
+          def page():
+              html = s3.get_object(Bucket=E['BUCKET'], Key='index.html')['Body'].read().decode()
+              return {'statusCode': 200, 'headers': {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache'}, 'body': html}
+          ROUTES = {('GET', '/api/health'): lambda q: (200, {'ok': True}), ('GET', '/api/status'): status,
+                    ('POST', '/api/upload'): upload, ('POST', '/api/kill'): kill}
+          def handler(e, c):
+              if e['rawPath'] in ('/', '/index.html'): return page()
+              f = ROUTES.get((e['requestContext']['http']['method'], e['rawPath']))
+              try:
+                  code, body = f(e.get('queryStringParameters') or {}) if f else (404, {'error': 'not found'})
+              except Exception as x:
+                  print(x); code, body = 500, {'error': 'internal error'}
+              return {'statusCode': code, 'headers': {'Content-Type': 'application/json', 'Cache-Control': 'no-store'},
+                      'body': json.dumps(body, ensure_ascii=False, default=lambda o: int(o) if o == int(o) else float(o))}
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${AWS::StackName}-api'
+      ProtocolType: HTTP
+      Target: !GetAtt ApiFn.Arn # quick create: $default route + $default stage (serves the page too: Learner Lab has no CloudFront)
+  ApiPerm:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiFn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*'
+
+  # ---------- alerts (SNS) + alarms (CloudWatch) ----------
   AlertTopic:
     Type: AWS::SNS::Topic
     Properties: { DisplayName: VOD Pipeline }
-  AlertTopicPolicy: # S3  CloudWatch
+  AlertTopicPolicy: # S3 events and CloudWatch alarms may publish
     Type: AWS::SNS::TopicPolicy
     Properties:
       Topics: [!Ref AlertTopic]
@@ -281,167 +360,22 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
-  ApiUnhealthyAlarm:
+  DeadLetterAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: VOD API server health check failing
-      Namespace: AWS/ApplicationELB
-      MetricName: UnHealthyHostCount
-      Dimensions:
-        - { Name: TargetGroup, Value: !GetAtt ApiTargetGroup.TargetGroupFullName }
-        - { Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName }
-      Statistic: Maximum
+      AlarmDescription: A job failed 3 times and moved to the dead-letter queue
+      Namespace: AWS/SQS
+      MetricName: NumberOfMessagesSent
+      Dimensions: [{ Name: QueueName, Value: !GetAtt DeadLetterQueue.QueueName }]
+      Statistic: Sum
       Period: 60
-      EvaluationPeriods: 2
+      EvaluationPeriods: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
 
-  # ----------  : API  (ALB + EC2 Auto Scaling) ----------
-  Alb:
-    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
-    Properties:
-      Scheme: internet-facing
-      Subnets: [!Ref Subnet1, !Ref Subnet2]
-      SecurityGroups: [!Ref AlbSg]
-  ApiTargetGroup:
-    Type: AWS::ElasticLoadBalancingV2::TargetGroup
-    Properties:
-      VpcId: !Ref Vpc
-      Port: 80
-      Protocol: HTTP
-      TargetType: instance
-      HealthCheckPath: /api/health
-      HealthCheckIntervalSeconds: 10
-      HealthyThresholdCount: 2
-      UnhealthyThresholdCount: 2
-      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: '10' }]
-  Listener:
-    Type: AWS::ElasticLoadBalancingV2::Listener
-    Properties:
-      LoadBalancerArn: !Ref Alb
-      Port: 80
-      Protocol: HTTP
-      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref ApiTargetGroup }]
-  ApiLaunchTemplate:
-    Type: AWS::EC2::LaunchTemplate
-    Properties:
-      LaunchTemplateData:
-        ImageId: !Ref AmiId
-        InstanceType: t3.micro
-        IamInstanceProfile: { Name: !Ref InstanceProfileName }
-        SecurityGroupIds: [!Ref ApiSg]
-        UserData:
-          Fn::Base64: !Sub |
-            #!/bin/bash
-            dnf install -y python3-pip
-            pip3 install -q boto3 pymysql
-            cat > /opt/api.py <<'EOF'
-            import json, random, re, urllib.parse, uuid, boto3, pymysql
-            from contextlib import closing
-            from datetime import datetime
-            from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-            from botocore.config import Config
-            BUCKET, REGION = '${MediaBucket}', '${AWS::Region}'
-            # shortcut: DB password lives in UserData; move to Secrets Manager where allowed
-            DB = dict(host='${Db.Endpoint.Address}', user='vodadmin', password='${DbPassword}', database='vod', connect_timeout=5, autocommit=True)
-            MAX_BYTES = 100 * 1024 * 1024
-            JOB_RE = re.compile(r'^[0-9]{8}T[0-9]{6}-[0-9a-f]{6}$')
-            SCHEMA = [
-                'CREATE TABLE IF NOT EXISTS jobs (id VARCHAR(32) PRIMARY KEY, name VARCHAR(100), status VARCHAR(16) NOT NULL, tries INT NOT NULL DEFAULT 0, '
-                'worker VARCHAR(32), lease_until DATETIME, created DATETIME, started DATETIME, finished DATETIME, seconds INT, error VARCHAR(255), INDEX (status))',
-                'CREATE TABLE IF NOT EXISTS workers (id VARCHAR(32) PRIMARY KEY, cpu FLOAT, job VARCHAR(32), seen DATETIME, kill_req TINYINT NOT NULL DEFAULT 0)',
-                'CREATE TABLE IF NOT EXISTS logs (id BIGINT AUTO_INCREMENT PRIMARY KEY, ts DATETIME(3), msg VARCHAR(255))']
-            s3 = boto3.client('s3', region_name=REGION, endpoint_url='https://s3.%s.amazonaws.com' % REGION,
-                              config=Config(signature_version='s3v4', s3={'addressing_style': 'virtual'}))
-            def sql(query, args=(), one=False):
-                with closing(pymysql.connect(cursorclass=pymysql.cursors.DictCursor, **DB)) as c, c.cursor() as cur:
-                    n = cur.execute(query, args)
-                    return n if query.lstrip()[:6].upper() in ('UPDATE', 'INSERT', 'DELETE') else (cur.fetchone() if one else cur.fetchall())
-            def status(qs):
-                ws = sql("SELECT id, cpu, job, IF(seen > UTC_TIMESTAMP() - INTERVAL 30 SECOND, 'running', 'offline') AS state "
-                         "FROM workers WHERE seen > UTC_TIMESTAMP() - INTERVAL 2 MINUTE ORDER BY id")
-                n = {r['status']: r['n'] for r in sql('SELECT status, COUNT(*) AS n FROM jobs GROUP BY status')}
-                return 200, {'workers': ws, 'waiting': n.get('QUEUED', 0), 'encoding': n.get('ENCODING', 0), 'failed': n.get('FAILED', 0),
-                             'jobs': sql('SELECT * FROM jobs ORDER BY id DESC LIMIT 15'), 'logs': sql('SELECT ts, msg FROM logs ORDER BY id DESC LIMIT 15')}
-            def upload(qs):
-                name = (qs.get('name', [''])[0] or 'video')[:100]
-                job = datetime.utcnow().strftime('%Y%m%dT%H%M%S-') + uuid.uuid4().hex[:6]
-                post = s3.generate_presigned_post(BUCKET, 'uploads/' + job, ExpiresIn=300, Conditions=[
-                    ['content-length-range', 1, MAX_BYTES], ['starts-with', '$Content-Type', 'video/']])
-                sql("INSERT INTO jobs (id, name, status, created) VALUES (%s, %s, 'UPLOADING', UTC_TIMESTAMP())", (job, name))
-                return 200, {'job': job, 'post': post}
-            def uploaded(qs):  # called after the browser's S3 upload; verify the object, then enqueue
-                job = qs.get('job', [''])[0]
-                if not JOB_RE.match(job): return 400, {'error': 'bad job id'}
-                try:
-                    s3.head_object(Bucket=BUCKET, Key='uploads/' + job)
-                except Exception:
-                    return 409, {'error': 'not uploaded'}
-                if not sql("UPDATE jobs SET status = 'QUEUED' WHERE id = %s AND status = 'UPLOADING'", (job,)):
-                    return 409, {'error': 'already queued'}
-                return 200, {'job': job}
-            def kill(qs):  # no terminate permission, so ask the worker to shut itself down
-                alive = sql('SELECT id FROM workers WHERE seen > UTC_TIMESTAMP() - INTERVAL 30 SECOND AND kill_req = 0')
-                if not alive: return 409, {'error': 'no worker'}
-                v = random.choice(alive)['id']
-                sql('UPDATE workers SET kill_req = 1 WHERE id = %s', (v,))
-                return 200, {'terminating': v}
-            ROUTES = {('GET', '/api/health'): lambda qs: (200, {'ok': True}), ('GET', '/api/status'): status,
-                      ('POST', '/api/upload'): upload, ('POST', '/api/uploaded'): uploaded, ('POST', '/api/kill'): kill}
-            def enc(o): return o.isoformat() + 'Z' if isinstance(o, datetime) else str(o)
-            class H(BaseHTTPRequestHandler):
-                def route(self, method):
-                    u = urllib.parse.urlparse(self.path); f = ROUTES.get((method, u.path))
-                    try:
-                        code, body = f(urllib.parse.parse_qs(u.query)) if f else (404, {'error': 'not found'})
-                    except Exception as e:
-                        print(e); code, body = 500, {'error': 'internal error'}
-                    data = json.dumps(body, ensure_ascii=False, default=enc).encode()
-                    self.send_response(code); self.send_header('Content-Type', 'application/json'); self.send_header('Cache-Control', 'no-store')
-                    self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)
-                def do_GET(self): self.route('GET')
-                def do_POST(self): self.route('POST')
-                def log_message(self, *a): pass
-            if __name__ == '__main__':
-                for q in SCHEMA: sql(q)
-                ThreadingHTTPServer(('', 80), H).serve_forever()
-            EOF
-            chmod 600 /opt/api.py  # holds the DB password: root-only
-            cat > /etc/systemd/system/api.service <<'EOF'
-            [Unit]
-            After=network-online.target
-            [Service]
-            ExecStart=/usr/bin/python3 /opt/api.py
-            Restart=always
-            RestartSec=5
-            [Install]
-            WantedBy=multi-user.target
-            EOF
-            systemctl enable --now api
-  ApiGroup:
-    Type: AWS::AutoScaling::AutoScalingGroup
-    Properties:
-      AutoScalingGroupName: !Sub '${AWS::StackName}-api'
-      VPCZoneIdentifier: [!Ref Subnet1, !Ref Subnet2]
-      LaunchTemplate: { LaunchTemplateId: !Ref ApiLaunchTemplate, Version: !GetAtt ApiLaunchTemplate.LatestVersionNumber }
-      MinSize: '1'
-      MaxSize: '2'
-      DesiredCapacity: '1'
-      TargetGroupARNs: [!Ref ApiTargetGroup]
-      HealthCheckType: ELB
-      HealthCheckGracePeriod: 180
-  ApiCpuScaling:
-    Type: AWS::AutoScaling::ScalingPolicy
-    Properties:
-      AutoScalingGroupName: !Ref ApiGroup
-      PolicyType: TargetTrackingScaling
-      TargetTrackingConfiguration:
-        PredefinedMetricSpecification: { PredefinedMetricType: ASGAverageCPUUtilization }
-        TargetValue: 60
-
-  # ----------  :   (EC2 Auto Scaling) ----------
+  # ---------- workers (EC2 Auto Scaling, scaled by queue backlog) ----------
   WorkerLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
@@ -451,57 +385,52 @@ Resources:
         IamInstanceProfile: { Name: !Ref InstanceProfileName }
         SecurityGroupIds: [!Ref WorkerSg]
         InstanceInitiatedShutdownBehavior: terminate
-        Monitoring: { Enabled: true } # 1  CPU
+        Monitoring: { Enabled: true }
+        MetadataOptions: { HttpTokens: required }
         UserData:
           Fn::Base64: !Sub |
             #!/bin/bash
             dnf install -y python3-pip tar xz
-            pip3 install -q boto3 pymysql
+            pip3 install -q boto3
             # shortcut: depends on an external static build; mirror it to S3 if the site goes down
             curl -sL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ -C /opt
             ln -sf /opt/ffmpeg-*-amd64-static/ffmpeg /usr/local/bin/ffmpeg
             cat > /opt/worker.py <<'EOF'
-            import json, os, subprocess, tempfile, threading, time, urllib.request, boto3, pymysql
-            from contextlib import closing
-            BUCKET, REGION = '${MediaBucket}', '${AWS::Region}'
-            DB = dict(host='${Db.Endpoint.Address}', user='vodadmin', password='${DbPassword}', database='vod', connect_timeout=5, autocommit=True)
+            import json, os, subprocess, tempfile, threading, time, urllib.request, boto3
+            from datetime import datetime, timezone
+            BUCKET, REGION, QUEUE, GROUP = '${MediaBucket}', '${AWS::Region}', '${JobQueue}', '${AWS::StackName}-workers'
             RENDITIONS = [('720p', 720), ('480p', 480), ('360p', 360)]
-            LEASE, MAX_TRIES = 300, 3  # lease: unfinished after 5 min (worker died) -> another worker takes it, max 3 tries
-            s3 = boto3.client('s3', region_name=REGION)
+            MAX_TRIES = 3  # same as the queue's maxReceiveCount; the 3rd failure ends the job here, a 3rd death goes to the DLQ
+            s3, sqs, asg = boto3.client('s3', region_name=REGION), boto3.client('sqs', region_name=REGION), boto3.client('autoscaling', region_name=REGION)
+            ddb = boto3.resource('dynamodb', region_name=REGION)
+            JOBS, WORKERS, LOGS = ddb.Table('${JobsTable}'), ddb.Table('${WorkersTable}'), ddb.Table('${LogsTable}')
             def md(path):
                 tok = urllib.request.urlopen(urllib.request.Request('http://169.254.169.254/latest/api/token', method='PUT', headers={'X-aws-ec2-metadata-token-ttl-seconds': '60'})).read().decode()
                 return urllib.request.urlopen(urllib.request.Request('http://169.254.169.254/latest/meta-data/' + path, headers={'X-aws-ec2-metadata-token': tok})).read().decode()
             ID = os.environ.get('WORKER_ID') or md('instance-id')
             CURRENT = {'job': None}
-            def db(): return pymysql.connect(cursorclass=pymysql.cursors.DictCursor, **DB)
-            def sql(query, args=()):
-                with closing(db()) as c, c.cursor() as cur:
-                    cur.execute(query, args); return cur.fetchall()
-            def log(msg): sql('INSERT INTO logs (ts, msg) VALUES (UTC_TIMESTAMP(3), %s)', (msg[:255],))
-            def claim():  # oldest first, skip rows other workers hold (SKIP LOCKED), claim one
-                with closing(db()) as c:
-                    c.autocommit(False)
-                    with c.cursor() as cur:
-                        cur.execute("SELECT id, tries FROM jobs WHERE (status = 'QUEUED' OR (status = 'ENCODING' AND lease_until < UTC_TIMESTAMP())) "
-                                    "AND tries < %s ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED", (MAX_TRIES,))
-                        row = cur.fetchone()
-                        if row:
-                            cur.execute("UPDATE jobs SET status = 'ENCODING', worker = %s, lease_until = UTC_TIMESTAMP() + INTERVAL %s SECOND, "
-                                        "started = UTC_TIMESTAMP(), tries = tries + 1, error = NULL WHERE id = %s", (ID, LEASE, row['id']))
-                            row['tries'] += 1
-                    c.commit()
-                    return row
-            def meta(job):  # Lambda validation result; None if late (ffmpeg decides)
-                for _ in range(5):
-                    try:
-                        return json.loads(s3.get_object(Bucket=BUCKET, Key='meta/%s.json' % job)['Body'].read())
-                    except s3.exceptions.NoSuchKey:
-                        time.sleep(3)
-            def fail(job, reason, final):
-                sql("UPDATE jobs SET status = %s, error = %s WHERE id = %s", ('FAILED' if final else 'QUEUED', reason[:255], job))
+            def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+            def log(msg): LOGS.put_item(Item={'pk': 'log', 'ts': now(), 'msg': msg[:255], 'ttl': int(time.time()) + 86400})
+            def set_job(job, **kv):
+                JOBS.update_item(Key={'id': job}, UpdateExpression='SET ' + ', '.join('#%s = :%s' % (k, k) for k in kv),
+                                 ExpressionAttributeNames={'#' + k: k for k in kv}, ExpressionAttributeValues={':' + k: v for k, v in kv.items()})
+            def protect(on):  # a busy worker must not be picked by scale-in
+                try:
+                    asg.set_instance_protection(InstanceIds=[ID], AutoScalingGroupName=GROUP, ProtectedFromScaleIn=on)
+                except Exception as e:
+                    print(e)
+            def receive():  # long poll; the message stays hidden 5 min, so a dead worker's job comes back
+                m = sqs.receive_message(QueueUrl=QUEUE, MaxNumberOfMessages=1, WaitTimeSeconds=20, AttributeNames=['ApproximateReceiveCount']).get('Messages')
+                return m[0] if m else None
+            def fail(job, reason, final, receipt):
                 if final:  # failed/ -> S3 event -> SNS mail
+                    set_job(job, status='FAILED', error=reason[:255])
                     s3.put_object(Bucket=BUCKET, Key='failed/%s.json' % job, ContentType='application/json',
                                   Body=json.dumps({'job': job, 'error': reason[:255]}, ensure_ascii=False))
+                    sqs.delete_message(QueueUrl=QUEUE, ReceiptHandle=receipt)
+                else:  # back to the queue in 10 s
+                    set_job(job, status='QUEUED', error=reason[:255])
+                    sqs.change_message_visibility(QueueUrl=QUEUE, ReceiptHandle=receipt, VisibilityTimeout=10)
             def encode(job):
                 with tempfile.TemporaryDirectory() as d:
                     src = os.path.join(d, 'src')
@@ -535,49 +464,47 @@ Resources:
                     idle, total = v[3] + v[4], sum(v)
                     if prev: yield round(100.0 * (1 - (idle - prev[0]) / max(total - prev[1], 1)), 1)
                     prev = (idle, total); time.sleep(5)
-            def heartbeat():  # report every 5 s and check the dashboard's kill request
+            def heartbeat():  # for the admin page; expires by TTL
                 for cpu in cpu_sampler():
                     try:
-                        sql('INSERT INTO workers (id, cpu, job, seen) VALUES (%s, %s, %s, UTC_TIMESTAMP()) '
-                            'ON DUPLICATE KEY UPDATE cpu = VALUES(cpu), job = VALUES(job), seen = VALUES(seen)', (ID, cpu, CURRENT['job']))
-                        if sql('SELECT kill_req FROM workers WHERE id = %s AND kill_req = 1', (ID,)):
-                            sql('DELETE FROM workers WHERE id = %s', (ID,))
-                            log('\uc6cc\ucee4 %s \uc885\ub8cc (\uc7a5\uc560 \ud14c\uc2a4\ud2b8)' % ID)
-                            subprocess.run(['shutdown', '-h', 'now'])
+                        WORKERS.put_item(Item={'id': ID, 'cpu': str(cpu), 'job': CURRENT['job'] or '-', 'seen': str(time.time()), 'ttl': int(time.time()) + 300})
                     except Exception as e:
                         print(e)
+            def handle(msg):
+                job, tries, t0 = msg['Body'], int(msg['Attributes']['ApproximateReceiveCount']), time.time()
+                item = JOBS.get_item(Key={'id': job}).get('Item')
+                if not item or item['status'] in ('DONE', 'FAILED'):  # duplicate delivery
+                    sqs.delete_message(QueueUrl=QUEUE, ReceiptHandle=msg['ReceiptHandle']); return
+                CURRENT['job'] = job
+                set_job(job, status='ENCODING', worker=ID, tries=tries, started=now())
+                try:
+                    encode(job)
+                except Exception as e:
+                    final = tries >= MAX_TRIES
+                    fail(job, str(e), final, msg['ReceiptHandle'])
+                    log('%s \uc2e4\ud328 (%d/%d\ud68c)%s' % (job, tries, MAX_TRIES, ' - \uc911\ub2e8' if final else ' - \uc7ac\uc2dc\ub3c4 \ub300\uae30'))
+                    return
+                sec = int(time.time() - t0)
+                set_job(job, status='DONE', seconds=sec, finished=now())
+                sqs.delete_message(QueueUrl=QUEUE, ReceiptHandle=msg['ReceiptHandle'])
+                log('%s \uc778\ucf54\ub529 \uc644\ub8cc (%d\ucd08, %s)' % (job, sec, ID))
             def main():
                 threading.Thread(target=heartbeat, daemon=True).start()
                 log('\uc6cc\ucee4 %s \uc900\ube44 \uc644\ub8cc' % ID)
                 while True:
                     try:
-                        job = claim()
-                        if not job:
-                            time.sleep(5); continue
-                        jid, t0 = job['id'], time.time()
-                        CURRENT['job'] = jid
-                        m = meta(jid)
-                        if m and not m.get('valid'):
-                            fail(jid, '\uc601\uc0c1 \ud30c\uc77c\uc774 \uc544\ub2d8 (\uc5c5\ub85c\ub4dc \uac80\uc99d \uc2e4\ud328)', True)
-                            log('%s \uc601\uc0c1 \ud30c\uc77c\uc774 \uc544\ub2c8\ub77c\uc11c \uc911\ub2e8' % jid); continue
+                        msg = receive()
+                        if not msg: continue
+                        protect(True)
                         try:
-                            encode(jid)
-                        except Exception as e:
-                            final = job['tries'] >= MAX_TRIES
-                            fail(jid, str(e), final)
-                            log('%s \uc2e4\ud328 (%s/%d\ud68c)%s' % (jid, job['tries'], MAX_TRIES, ' - \uc911\ub2e8' if final else ' - \uc7ac\uc2dc\ub3c4 \ub300\uae30'))
-                            continue
-                        sec = int(time.time() - t0)
-                        sql("UPDATE jobs SET status = 'DONE', seconds = %s, finished = UTC_TIMESTAMP() WHERE id = %s", (sec, jid))
-                        log('%s \uc778\ucf54\ub529 \uc644\ub8cc (%d\ucd08, %s)' % (jid, sec, ID))
+                            handle(msg)
+                        finally:
+                            protect(False); CURRENT['job'] = None
                     except Exception as e:
                         print(e); time.sleep(5)
-                    finally:
-                        CURRENT['job'] = None
             if __name__ == '__main__':
                 main()
             EOF
-            chmod 600 /opt/worker.py  # holds the DB password: root-only
             cat > /etc/systemd/system/worker.service <<'EOF'
             [Unit]
             After=network-online.target
@@ -591,32 +518,52 @@ Resources:
             systemctl enable --now worker
   WorkerGroup:
     Type: AWS::AutoScaling::AutoScalingGroup
-    DependsOn: ApiGroup # API  DB
     Properties:
       AutoScalingGroupName: !Sub '${AWS::StackName}-workers'
       VPCZoneIdentifier: [!Ref Subnet1, !Ref Subnet2]
       LaunchTemplate: { LaunchTemplateId: !Ref WorkerLaunchTemplate, Version: !GetAtt WorkerLaunchTemplate.LatestVersionNumber }
       MinSize: '1'
-      MaxSize: '4' # 9      API  2 +   4 = 6
+      MaxSize: '4' # Learner Lab allows 9 running instances
       DesiredCapacity: '1'
       HealthCheckType: EC2
       HealthCheckGracePeriod: 120
       MetricsCollection: [{ Granularity: 1Minute }]
-      NotificationConfigurations: # /
+      NotificationConfigurations: # mail on launch/terminate
         - TopicARN: !Ref AlertTopic
           NotificationTypes: ['autoscaling:EC2_INSTANCE_LAUNCH', 'autoscaling:EC2_INSTANCE_TERMINATE']
-  WorkerCpuScaling:
+  WorkerBacklogScaling: # backlog per worker = waiting messages / running workers, keep it near 2 (about 1.5 min of work each)
     Type: AWS::AutoScaling::ScalingPolicy
     Properties:
       AutoScalingGroupName: !Ref WorkerGroup
       PolicyType: TargetTrackingScaling
       EstimatedInstanceWarmup: 90
       TargetTrackingConfiguration:
-        PredefinedMetricSpecification: { PredefinedMetricType: ASGAverageCPUUtilization }
-        TargetValue: 50
+        TargetValue: 2
+        CustomizedMetricSpecification:
+          Metrics:
+            - Id: waiting
+              ReturnData: false
+              MetricStat:
+                Metric:
+                  Namespace: AWS/SQS
+                  MetricName: ApproximateNumberOfMessagesVisible
+                  Dimensions: [{ Name: QueueName, Value: !GetAtt JobQueue.QueueName }]
+                Stat: Sum
+            - Id: workers
+              ReturnData: false
+              MetricStat:
+                Metric:
+                  Namespace: AWS/AutoScaling
+                  MetricName: GroupInServiceInstances
+                  Dimensions: [{ Name: AutoScalingGroupName, Value: !Sub '${AWS::StackName}-workers' }]
+                Stat: Average
+            - Id: backlog
+              Label: messages per worker
+              Expression: IF(workers > 0, waiting / workers, waiting)
+              ReturnData: true
 
-  # ----------   (CloudTrail) ----------
-  TrailBucket: # CloudTrail             (     )
+  # ---------- audit (CloudTrail) ----------
+  TrailBucket:
     Type: AWS::S3::Bucket
     Condition: UseCloudTrail
     DeletionPolicy: Retain
@@ -647,18 +594,18 @@ Resources:
       IsMultiRegionTrail: false
       IncludeGlobalServiceEvents: true
 
-  # ----------    (CloudFormation    Lambda) ----------
-  SiteFn: # index.html S3  (Lambda  /       )
+  # ---------- admin page (custom resource writes index.html to S3) ----------
+  SiteFn:
     Type: AWS::Lambda::Function
     Properties:
       Runtime: python3.12
       Handler: index.handler
       Timeout: 30
-      Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LambdaRoleName}'
+      Role: !Sub 'arn:aws:iam::${AWS::AccountId}:role/${LabRoleName}'
       Code:
         ZipFile: |
           import json, urllib.request, boto3
-          def send(e, c, status, reason=''):  # sandbox Lambda has no cfnresponse module, so respond directly
+          def send(e, c, status, reason=''):
               body = json.dumps({'Status': status, 'Reason': reason[:200] or 'see log ' + c.log_stream_name,
                                  'PhysicalResourceId': e.get('PhysicalResourceId') or c.log_stream_name, 'StackId': e['StackId'],
                                  'RequestId': e['RequestId'], 'LogicalResourceId': e['LogicalResourceId'], 'Data': {}}).encode()
@@ -667,7 +614,7 @@ Resources:
               p = e['ResourceProperties']
               try:
                   if e['RequestType'] != 'Delete':
-                      boto3.client('s3').put_object(Bucket=p['Bucket'], Key='index.html', Body=p['Html'].encode(),
+                      boto3.client('s3').put_object(Bucket=p['Bucket'], Key='index.html', Body=p['Html'].replace('__MEDIA__', p['Media']).encode(),
                                                     ContentType='text/html; charset=utf-8', CacheControl='no-cache')
                   send(e, c, 'SUCCESS')
               except Exception as x:
@@ -677,6 +624,7 @@ Resources:
     Properties:
       ServiceToken: !GetAtt SiteFn.Arn
       Bucket: !Ref MediaBucket
+      Media: !Sub 'https://${MediaBucket.RegionalDomainName}'
       Html: |
         <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <title>VOD Encoding Pipeline</title>
@@ -753,7 +701,7 @@ Resources:
         </main>
         <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js" integrity="sha384-p9vgU/7IYJWd3I4STrtqxqR/2cAQlhIX7D/HrTnIMEjjcUox165b7se7sxmm3zDg" crossorigin="anonymous"></script>
         <script>
-        var API = '/api', hls;
+        var API = '/api', MEDIA = '__MEDIA__', hls;
         var LABEL = {UPLOADING:'\uc5c5\ub85c\ub4dc \uc911',QUEUED:'\ub300\uae30',ENCODING:'\uc778\ucf54\ub529 \uc911',DONE:'\uc644\ub8cc',FAILED:'\uc2e4\ud328',running:'\uc2e4\ud589 \uc911',offline:'\uc751\ub2f5 \uc5c6\uc74c'};
         function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
         function el(id){return document.getElementById(id);}
@@ -767,7 +715,7 @@ Resources:
           el('workers').innerHTML=rows(d.workers,4,function(w){var c=w.cpu==null?0:Math.round(w.cpu);
             return '<tr><td class="mono">'+esc(w.id)+'</td><td>'+st(w.state)+'</td><td><span class="meter"><i><b style="width:'+c+'%"></b></i>'+c+'%</span></td><td class="mono">'+esc(w.job||'-')+'</td></tr>';});
           el('jobs').innerHTML=rows(d.jobs,7,function(j){
-            var base='/outputs/'+encodeURIComponent(j.id)+'/', done=j.status==='DONE';
+            var base=MEDIA+'/outputs/'+encodeURIComponent(j.id)+'/', done=j.status==='DONE';
             var out=done?'<a href="#" data-play="'+esc(j.id)+'">\uc7ac\uc0dd</a> <span class="desc">\u00b7 MP4</span> '+['720p','480p','360p'].map(function(r){return '<a href="'+base+r+'.mp4" target="_blank" rel="noopener">'+r+'</a>';}).join(' '):'<span class="err">'+esc(j.error||'')+'</span>';
             var th=done?'<img class="thumb" src="'+base+'thumb.jpg" alt="">':'<span class="thumb"></span>';
             return '<tr><td>'+th+'</td><td>'+esc(j.name)+'<div class="mono">'+esc(j.id)+'</div></td><td>'+st(j.status)+'</td><td class="hide-s">'+esc(j.tries)+'</td><td class="hide-s mono">'+esc(j.worker||'-')+'</td><td>'+(j.seconds?esc(j.seconds)+'\ucd08':'-')+'</td><td>'+out+'</td></tr>';});
@@ -776,22 +724,21 @@ Resources:
         function load(){fetch(API+'/status').then(function(r){return r.json();}).then(render).catch(console.error);}
         function upload(files){
           Array.prototype.forEach.call(files,function(f){
-            var job;
             el('msg').textContent=f.name+' \uc5c5\ub85c\ub4dc \uc911...';
             fetch(API+'/upload?name='+encodeURIComponent(f.name),{method:'POST'}).then(function(r){return r.json();}).then(function(d){
-              job=d.job; var fd=new FormData(); Object.keys(d.post.fields).forEach(function(k){fd.append(k,d.post.fields[k]);});
+              var fd=new FormData(); Object.keys(d.post.fields).forEach(function(k){fd.append(k,d.post.fields[k]);});
               fd.append('Content-Type',f.type||'video/mp4'); fd.append('file',f);
               return fetch(d.post.url,{method:'POST',body:fd});
             }).then(function(r){
               if(!r.ok) throw new Error('S3 '+r.status);
-              return fetch(API+'/uploaded?job='+encodeURIComponent(job),{method:'POST'});
-            }).then(function(r){el('msg').textContent=r.ok?f.name+' \ub300\uae30\uc5f4 \ub4f1\ub85d \uc644\ub8cc':'\ub4f1\ub85d \uc2e4\ud328 ('+r.status+')'; load();})
+              el('msg').textContent=f.name+' \uc5c5\ub85c\ub4dc \uc644\ub8cc \u00b7 \uac80\uc0ac \ud6c4 \ub300\uae30\uc5f4\uc5d0 \ub4e4\uc5b4\uac11\ub2c8\ub2e4'; load();
+            })
               .catch(function(e){el('msg').textContent=f.name+' \uc5c5\ub85c\ub4dc \uc2e4\ud328 ('+e.message+')';});
           });
           el('file').value='';
         }
         function play(id){
-          var src='/outputs/'+encodeURIComponent(id)+'/hls/master.m3u8', v=el('vid');
+          var src=MEDIA+'/outputs/'+encodeURIComponent(id)+'/hls/master.m3u8', v=el('vid');
           el('player').hidden=false; if(hls){hls.destroy(); hls=null;}
           if(window.Hls&&Hls.isSupported()){
             hls=new Hls(); hls.loadSource(src); hls.attachMedia(v);
@@ -810,32 +757,32 @@ Resources:
         load(); setInterval(load,4000);
         </script></body></html>
 
-  # ----------  (CloudWatch ) ----------
+  # ---------- dashboard (CloudWatch) ----------
   Dashboard:
     Type: AWS::CloudWatch::Dashboard
     Properties:
       DashboardBody: !Sub |
         {"widgets":[
-        {"type":"metric","x":0,"y":0,"width":12,"height":6,"properties":{"title":"\uc6cc\ucee4 \ud3c9\uade0 CPU","region":"${AWS::Region}","stat":"Average","period":60,
-          "metrics":[["AWS/EC2","CPUUtilization","AutoScalingGroupName","${WorkerGroup}"]]}},
-        {"type":"metric","x":12,"y":0,"width":12,"height":6,"properties":{"title":"\ud65c\uc131 \uc6cc\ucee4 \uc218","region":"${AWS::Region}","stat":"Average","period":60,
-          "metrics":[["AWS/AutoScaling","GroupInServiceInstances","AutoScalingGroupName","${WorkerGroup}"]]}},
-        {"type":"metric","x":0,"y":6,"width":8,"height":6,"properties":{"title":"API \uc694\uccad \uc218 (ALB)","region":"${AWS::Region}","stat":"Sum","period":60,
-          "metrics":[["AWS/ApplicationELB","RequestCount","LoadBalancer","${Alb.LoadBalancerFullName}"]]}},
-        {"type":"metric","x":8,"y":6,"width":8,"height":6,"properties":{"title":"DB CPU / \uc5f0\uacb0 \uc218 (RDS)","region":"${AWS::Region}","stat":"Average","period":60,
-          "metrics":[["AWS/RDS","CPUUtilization","DBInstanceIdentifier","${Db}"],["AWS/RDS","DatabaseConnections","DBInstanceIdentifier","${Db}",{"yAxis":"right"}]]}},
-        {"type":"metric","x":16,"y":6,"width":8,"height":6,"properties":{"title":"\uc5c5\ub85c\ub4dc \uac80\uc99d (Lambda)","region":"${AWS::Region}","stat":"Sum","period":60,
+        {"type":"metric","x":0,"y":0,"width":12,"height":6,"properties":{"title":"\ub300\uae30\uc5f4 (SQS) / \uc2e4\ud328 \ub300\uae30\uc5f4 (DLQ)","region":"${AWS::Region}","stat":"Maximum","period":60,
+          "metrics":[["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","${JobQueue.QueueName}"],["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","${DeadLetterQueue.QueueName}"]]}},
+        {"type":"metric","x":12,"y":0,"width":12,"height":6,"properties":{"title":"\ud65c\uc131 \uc6cc\ucee4 \uc218 / CPU","region":"${AWS::Region}","stat":"Average","period":60,
+          "metrics":[["AWS/AutoScaling","GroupInServiceInstances","AutoScalingGroupName","${WorkerGroup}"],["AWS/EC2","CPUUtilization","AutoScalingGroupName","${WorkerGroup}",{"yAxis":"right"}]]}},
+        {"type":"metric","x":0,"y":6,"width":12,"height":6,"properties":{"title":"API \uc694\uccad \uc218 (API Gateway)","region":"${AWS::Region}","stat":"Sum","period":60,
+          "metrics":[["AWS/ApiGateway","Count","ApiId","${HttpApi}"]]}},
+        {"type":"metric","x":12,"y":6,"width":12,"height":6,"properties":{"title":"\uc5c5\ub85c\ub4dc \uac80\uc0ac (Lambda)","region":"${AWS::Region}","stat":"Sum","period":60,
           "metrics":[["AWS/Lambda","Invocations","FunctionName","${ValidateFn}"],["AWS/Lambda","Errors","FunctionName","${ValidateFn}"]]}}
         ]}
 
 Outputs:
   SiteUrl:
-    Description: Admin page (CloudFront; may take a few minutes right after deploy)
-    Value: !Sub 'https://${Cdn.DomainName}'
-  AlbUrl:
-    Description: Direct API check (e.g. /api/health)
-    Value: !Sub 'http://${Alb.DNSName}'
+    Description: Admin page + API (API Gateway, HTTPS)
+    Value: !GetAtt HttpApi.ApiEndpoint
+  MediaUrl:
+    Description: Public results (outputs/ only)
+    Value: !Sub 'https://${MediaBucket.RegionalDomainName}/outputs/'
   BucketName:
     Value: !Ref MediaBucket
+  QueueUrl:
+    Value: !Ref JobQueue
   DashboardUrl:
     Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${Dashboard}'
