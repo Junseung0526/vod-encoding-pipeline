@@ -49,3 +49,4 @@ tmp/
 
 # 발표 대본 (로컬 전용)
 docs/slides/대본*.txt
+docs/slides/notes.local.js
