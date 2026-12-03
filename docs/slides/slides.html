@@ -2,7 +2,7 @@
 <!-- 발표 슬라이드. 참고: 토스 앱/SLASH 톤 (흰 배경, 굵은 한글 제목, 연회색 둥근 카드, 파란색 하나만 강조, "~요" 말투)
      + assertion-evidence (제목은 결론 한 문장, 본문은 근거). 자세한 설명은 대본(대본.txt, git 제외)에.
      PDF 만들기: sh docs/slides/render.sh
-     발표: 크롬으로 열고 F(전체 화면), → 다음 / ← 이전. 장애 대응 장은 → 누를 때마다 카드가 하나씩 켜짐 -->
+     발표: 크롬으로 열고 F 전체 화면, → 다음 / ← 이전, O 전체 보기, P 발표자 화면, 숫자+Enter 이동 -->
 <html lang="ko"><head><meta charset="utf-8">
 <style>
 @page{size:1920px 1080px;margin:0}
@@ -55,18 +55,40 @@ h1 .b{color:var(--bl)}
 
 /* 화면에서 볼 때만: 한 장씩, 화면 크기에 맞게, 애니메이션. 인쇄(PDF)에는 영향 없음 */
 @media screen{
-html,body{height:100%;background:#000;overflow:hidden}
-.s{position:absolute;left:50%;top:50%;margin:0;transform:translate(-50%,-50%) scale(var(--z,1));visibility:hidden}
-.s.on{visibility:visible}
-.s .k,.s h1,.s .sub,.s .ev>*,.s .ev .card,.s .ev .li,.s .svc>div,.s .mini,.s .ap,.s .src{opacity:0;translate:0 28px;transition:opacity .5s ease,translate .6s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--i,0)*90ms)}
-.s.on .k,.s.on h1,.s.on .sub,.s.on .ev>*,.s.on .ev .card,.s.on .ev .li,.s.on .svc>div,.s.on .mini,.s.on .ap,.s.on .src{opacity:1;translate:0 0}
-.s.on [data-step]:not(.shown){opacity:.12;translate:0 0}
-.s.on [data-step].shown{opacity:1}
-#bar{position:fixed;left:0;bottom:0;height:4px;background:var(--bl);transition:width .4s ease;z-index:9}
-@media (prefers-reduced-motion:reduce){.s *{transition:none!important}}
+html,body{height:100%;background:#0b0d10;overflow:hidden}
+.s{position:absolute;left:50%;top:50%;margin:0;transform:translate(-50%,-50%) scale(var(--z,1));opacity:0;visibility:hidden;
+  transition:opacity .25s ease,visibility 0s linear .25s}
+.s.on{opacity:1;visibility:visible;transition:opacity .35s ease}
+.s .k,.s h1,.s .sub,.s .ev>*,.s .ev .card,.s .ev .li,.s .svc>div,.s .mini,.s .ap,.s .src{opacity:0;translate:0 28px;transition:none}
+.s.on .k,.s.on h1,.s.on .sub,.s.on .ev>*,.s.on .ev .card,.s.on .ev .li,.s.on .svc>div,.s.on .mini,.s.on .ap,.s.on .src{opacity:1;translate:0 0;transition:opacity .5s ease,translate .7s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--i,0)*80ms + 120ms)}
+.s.on [data-step]:not(.shown){opacity:.1;translate:0 0;transition-delay:0s}
+.s.on [data-step].shown{opacity:1;transition-delay:0s}
+.s.on [data-step].shown.now .card,.s.on .card[data-step].shown.now{box-shadow:0 0 0 3px var(--bl)}
+/* 아키텍처 확대 투어 */
+.zoom{position:relative;overflow:hidden;border-radius:14px}
+.zoom img{display:block;transform-origin:0 0;transition:transform 1s cubic-bezier(.65,0,.35,1)}
+.zcap{position:absolute;left:28px;top:24px;background:var(--t1);color:#fff;font-size:30px;font-weight:700;padding:14px 26px;border-radius:999px;
+  opacity:0;translate:0 -10px;transition:opacity .35s,translate .45s}
+.s.on .zcap.cur{opacity:1!important;translate:0 0}
+.s.on .zcap:not(.cur){opacity:0!important}
+/* 전체 보기 (O) */
+body.ov .s{visibility:visible;opacity:1;cursor:pointer;transform:translate(var(--ox),var(--oy)) scale(var(--oz));left:0;top:0;transform-origin:0 0;box-shadow:0 0 0 2px #2a2f36;border-radius:8px}
+body.ov .s.on{box-shadow:0 0 0 6px var(--bl)}
+body.ov .s *{opacity:1!important;translate:0 0!important;transition:none!important}
+body.ov .s .zoom img{transform:none!important}
+body.ov .zcap{display:none}
+body.ov{overflow:auto}
+[data-ann]{position:relative;display:inline-block}
+.ann{position:absolute;pointer-events:none;overflow:visible;z-index:2}
+.ann path{fill:none;stroke-linecap:round;stroke-linejoin:round;transition:stroke-dashoffset var(--d,.7s) cubic-bezier(.6,0,.4,1)}
+#bar{position:fixed;left:0;bottom:0;height:4px;background:var(--bl);transition:width .5s cubic-bezier(.2,.8,.2,1);z-index:9}
+#jump{position:fixed;right:24px;bottom:20px;background:var(--t1);color:#fff;font:700 28px/1 sans-serif;padding:12px 18px;border-radius:12px;display:none;z-index:9}
+body.idle{cursor:none}
+body.embed #bar{display:none}
+@media (prefers-reduced-motion:reduce){.s,.s *{transition:none!important}}
 }
 </style></head><body>
-<div id="bar"></div>
+<svg width="0" height="0" style="position:absolute"><filter id="pencil" x="-20%" y="-40%" width="140%" height="180%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.5 .15" result="g"/><feComposite in="SourceGraphic" in2="g" operator="in" result="t"/><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="9" result="w"/><feDisplacementMap in="t" in2="w" scale="4"/></filter></svg><div id="bar"></div><div id="jump"></div>
 
 <!-- 1 -->
 <section class="s cover">
@@ -80,11 +102,11 @@ html,body{height:100%;background:#000;overflow:hidden}
 <!-- 2 -->
 <section class="s">
   <div class="k">문제</div>
-  <h1>서버가 1대면, 마지막 영상은<br><span class="b">12분 넘게</span> 기다려야 해요</h1>
+  <h1>서버가 1대면, 마지막 영상은<br><span class="b" data-ann="ul">12분 넘게</span> 기다려야 해요</h1>
   <div class="ev">
     <div class="card"><div class="chip">실측</div><div class="v">47<small>초</small></div><div class="l">1080p 영상 1개를<br>720·480·360p로 변환</div></div>
     <div class="card"><div class="chip">부하 테스트</div><div class="v">16<small>개</small></div><div class="l">한꺼번에<br>올라온 영상</div></div>
-    <div class="card on"><div class="chip">서버 1대일 때</div><div class="v">12.5<small>분</small></div><div class="l">마지막 영상이<br>기다리는 시간</div></div>
+    <div class="card on"><div class="chip">서버 1대일 때</div><div class="v"><span data-ann="circle">12.5<small>분</small></span></div><div class="l">마지막 영상이<br>기다리는 시간</div></div>
   </div>
   <div class="n">2</div>
 </section>
@@ -92,13 +114,13 @@ html,body{height:100%;background:#000;overflow:hidden}
 <!-- 3 -->
 <section class="s">
   <div class="k">해결 방법</div>
-  <h1>받는 일과 변환하는 일을<br><span class="b">작업 대기열</span>로 나눴어요</h1>
+  <h1>받는 일과 변환하는 일을<br><span class="b" data-ann="ul">작업 대기열</span>로 나눴어요</h1>
   <div class="ev">
     <div class="card"><div class="h">API 서버</div><div class="d">영상 정보를 받아<br>대기열에 넣고 바로 응답</div></div>
-    <div style="font-size:60px;color:var(--t3)">→</div>
-    <div class="card on"><div class="h">RDS 대기열</div><div class="d">한 작업은 한 워커만<br>5분 안에 못 끝내면 다시 대기</div></div>
-    <div style="font-size:60px;color:var(--t3)">→</div>
-    <div class="card"><div class="h">워커 1~4대</div><div class="d">하나씩 꺼내 ffmpeg으로 변환<br>바쁘면 자동으로 늘어남</div></div>
+    <div data-step style="display:flex;align-items:center;gap:36px;flex:2"><div style="font-size:60px;color:var(--t3)">→</div>
+    <div class="card on"><div class="h">RDS 대기열</div><div class="d">한 작업은 한 워커만<br>5분 안에 못 끝내면 다시 대기</div></div></div>
+    <div data-step style="display:flex;align-items:center;gap:36px;flex:2"><div style="font-size:60px;color:var(--t3)">→</div>
+    <div class="card"><div class="h">워커 1~4대</div><div class="d">하나씩 꺼내 ffmpeg으로 변환<br>바쁘면 자동으로 늘어남</div></div></div>
   </div>
   <div class="n">3</div>
 </section>
@@ -106,14 +128,14 @@ html,body{height:100%;background:#000;overflow:hidden}
 <!-- 4 -->
 <section class="s" style="padding-top:80px">
   <div class="k">아키텍처</div>
-  <div class="ev" style="margin-top:6px;justify-content:center"><div class="box" style="padding:24px"><img src="../diagram/architecture.png" style="height:820px"></div></div>
+  <div class="ev" style="margin-top:6px;justify-content:center"><div class="box" style="padding:24px"><div class="zoom" style="width:1304px;height:820px"><img src="../diagram/architecture.png" style="width:1304px;height:820px"><div class="zcap" data-step data-z="0,.30,.30,.60">① 사용자는 CloudFront 주소 하나로 들어와요</div><div class="zcap" data-step data-z=".70,.06,.98,.64">② 영상은 S3로 바로 올리고, Lambda가 검사해요</div><div class="zcap" data-step data-z=".22,.14,.70,.44">③ API 서버가 RDS 대기열에 작업을 넣어요</div><div class="zcap" data-step data-z=".32,.42,.82,.66">④ 워커가 하나씩 꺼내 ffmpeg으로 변환해요</div><div class="zcap" data-step data-z=".18,.42,.56,.93">⑤ CPU를 보고 늘리고, 일이 생기면 메일을 보내요</div><div class="zcap" data-step data-z=".45,.74,.97,.93">⑥ 서비스 15개, 파일 하나로 배포해요</div></div></div></div>
   <div class="n">4</div>
 </section>
 
 <!-- 5 -->
 <section class="s">
   <div class="k">구성</div>
-  <h1>AWS 서비스 15개를<br><span class="b">파일 하나</span>로 12분 만에 배포해요</h1>
+  <h1>AWS 서비스 15개를<br><span class="b" data-ann="circle">파일 하나</span>로 12분 만에 배포해요</h1>
   <div style="position:absolute;right:140px;top:110px;text-align:right"><div class="crop shot" style="width:713px;height:122px"><img src="../screenshots/05-CloudFormation-리소스.png" style="width:1048px;left:-7px;top:-72px"></div><div class="src">리소스 41개 CREATE_COMPLETE (실제 콘솔)</div></div>
   <div class="ev" style="margin-top:64px">
     <div class="svc">
@@ -140,7 +162,7 @@ html,body{height:100%;background:#000;overflow:hidden}
 <!-- 6 -->
 <section class="s">
   <div class="k">제약</div>
-  <h1>실습 환경에서 막힌 서비스는<br><span class="b">직접 만들어서</span> 대신했어요</h1>
+  <h1>실습 환경에서 막힌 서비스는<br><span class="b" data-ann="ul">직접 만들어서</span> 대신했어요</h1>
   <div class="ev">
     <div class="list">
       <div class="li"><span class="x">SQS</span><span class="ar">→</span><span>RDS 대기열 · 5분 임대 · 3번 재시도</span></div>
@@ -159,7 +181,7 @@ html,body{height:100%;background:#000;overflow:hidden}
   <div class="ev">
     <div class="card"><div class="h">S3로 바로 업로드</div><div class="d">서명된 주소로 올려서<br>큰 파일이 서버를 안 거쳐요</div></div>
     <div class="card"><div class="h">100MB · 영상만</div><div class="d">크기와 형식을<br>서명 조건으로 제한해요</div></div>
-    <div class="card on"><div class="h">진짜 영상인지</div><div class="d">파일 앞부분 바이트를 보고<br>아니면 바로 실패 처리해요</div></div>
+    <div class="card on"><div class="h"><span data-ann="circle">진짜 영상인지</span></div><div class="d">파일 앞부분 바이트를 보고<br>아니면 바로 실패 처리해요</div></div>
   </div>
   <div class="n">7</div>
 </section>
@@ -167,10 +189,10 @@ html,body{height:100%;background:#000;overflow:hidden}
 <!-- 8 -->
 <section class="s">
   <div class="k">HLS 재생</div>
-  <h1>인터넷이 느려지면<br>화질이 <span class="b">알아서</span> 내려가요</h1>
+  <h1>인터넷이 느려지면<br>화질이 <span class="b" data-ann="ul">알아서</span> 내려가요</h1>
   <div class="ev" style="margin-top:56px;gap:48px">
     <div style="flex:1;min-width:0"><div class="box" style="padding:24px"><img src="../screenshots/02-HLS-720p.png" style="width:100%"></div><div class="cap"><b>720p</b> · 무늬가 선명해요</div></div>
-    <div style="flex:1;min-width:0"><div class="box" style="padding:24px"><img src="../screenshots/03-HLS-360p.png" style="width:100%"></div><div class="cap"><b>360p</b> · 물결무늬가 생겨요</div></div>
+    <div style="flex:1;min-width:0"><div class="box" style="padding:24px"><img src="../screenshots/03-HLS-360p.png" style="width:100%"></div><div class="cap"><b>360p</b> · <span data-ann="circle">물결무늬</span>가 생겨요</div></div>
     <div style="flex:none;width:410px"><div class="crop shot" style="width:410px;height:262px"><img src="../screenshots/04-S3-HLS-파일.png" style="width:2258px;left:-108px;top:-811px"></div><div class="cap">S3 hls/ 폴더 · 화질마다<br>4초 조각 5개 + 재생목록</div></div>
   </div>
   <div class="n">8</div>
@@ -179,13 +201,13 @@ html,body{height:100%;background:#000;overflow:hidden}
 <!-- 9 -->
 <section class="s">
   <div class="k">자동 확장</div>
-  <h1>일이 몰리자 워커가<br><span class="b">1대에서 4대로</span> 늘었어요</h1>
+  <h1>일이 몰리자 워커가<br><span class="b" data-ann="ul">1대에서 4대로</span> 늘었어요</h1>
   <div class="ev" style="gap:64px">
     <div><div class="crop shot" style="width:1139px;height:476px"><img src="../screenshots/14-AutoScaling-활동기록.png" style="width:2666px;left:-748px;top:-476px"></div><div class="src">Auto Scaling 활동 기록 (실제 콘솔)</div></div>
     <div style="display:flex;flex-direction:column;gap:20px;flex:1">
       <div class="mini"><b>1<small>대</small></b><span>무거운 영상 16개<em>시작</em></span></div>
-      <div class="mini"><b>2<small>대</small></b><span>CPU 50% 넘음<em>22:31</em></span></div>
-      <div class="mini on"><b>4<small>대</small></b><span>계속 바빠서 최대로<em>22:33</em></span></div>
+      <div class="mini" data-step><b>2<small>대</small></b><span>CPU 50% 넘음<em>22:31</em></span></div>
+      <div class="mini on" data-step><b data-ann="circle">4<small>대</small></b><span>계속 바빠서 최대로<em>22:33</em></span></div>
     </div>
   </div>
   <div class="n">9</div>
@@ -194,23 +216,23 @@ html,body{height:100%;background:#000;overflow:hidden}
 <!-- 10 -->
 <section class="s">
   <div class="k">장애 대응</div>
-  <h1>변환 중에 워커를 꺼도<br>작업은 <span class="b">끝까지</span> 처리돼요</h1>
+  <h1>변환 중에 워커를 꺼도<br>작업은 <span class="b" data-ann="ul">끝까지</span> 처리돼요</h1>
   <div class="ev" style="flex-direction:column;gap:52px;margin-top:48px"><div style="display:flex;gap:24px;align-items:stretch;width:100%">
     <div class="card" data-step><div class="chip">도중</div><div class="h" style="color:var(--red)">워커 종료</div><div class="d">heavy-12를 변환하던<br>워커를 일부러 껐어요</div></div>
     <div class="card" data-step><div class="chip">2초 뒤</div><div class="h">새 워커</div><div class="d">Auto Scaling이<br>바로 새로 띄워요</div></div>
     <div class="card" data-step><div class="chip">5분 뒤</div><div class="h">다시 대기열로</div><div class="d">임대가 끝나서<br>작업이 풀려나요</div></div>
     <div class="card on" data-step><div class="chip" style="color:var(--bl)">22:40</div><div class="h">완료</div><div class="d">다른 워커가 2번째<br>시도로 끝냈어요</div></div>
   </div>
-    <div style="display:flex;align-items:center;gap:44px;align-self:flex-start"><div class="crop shot" style="width:1000px;height:229px"><img src="../screenshots/15-관리화면-워커4대-장애복구.png" style="width:2000px;left:-237px;top:-1001px"><div style="position:absolute;left:0;right:0;top:79px;height:76px;border:4px solid var(--bl);border-radius:8px"></div></div><div class="src" style="margin:0;font-size:26px">관리 화면 · heavy-12<br><b style="color:var(--bl)">시도 2</b>로 완료</div></div></div>
+    <div style="display:flex;align-items:center;gap:44px;align-self:flex-start"><div class="crop shot" style="width:1000px;height:229px"><img src="../screenshots/15-관리화면-워커4대-장애복구.png" style="width:2000px;left:-237px;top:-1001px"><div style="position:absolute;left:0;right:0;top:79px;height:76px;border:4px solid var(--bl);border-radius:8px"></div></div><div class="src" style="margin:0;font-size:26px">관리 화면 · heavy-12<br><b style="color:var(--bl)" data-ann="circle">시도 2</b>로 완료</div></div></div>
   <div class="n">10</div>
 </section>
 
 <!-- 11 -->
 <section class="s">
   <div class="k">보안 · 비용</div>
-  <h1>원본은 <span class="b">잠가두고</span>,<br>하루 뒤 싼 저장소로 옮겨요</h1>
+  <h1>원본은 <span class="b" data-ann="ul">잠가두고</span>,<br>하루 뒤 싼 저장소로 옮겨요</h1>
   <div class="ev" style="flex-direction:column;gap:52px;margin-top:48px"><div style="display:flex;gap:36px;width:100%">
-    <div class="card"><div class="v">403</div><div class="l">원본 주소로 직접 요청하면<br>거부돼요 (CloudFront OAC)</div></div>
+    <div class="card"><div class="v"><span data-ann="circle">403</span></div><div class="l">원본 주소로 직접 요청하면<br>거부돼요 (CloudFront OAC)</div></div>
     <div class="card"><div class="v">0<small>개</small></div><div class="l">워커로 들어오는 연결<br>(보안 그룹)</div></div>
     <div class="card on"><div class="v">1<small>일</small></div><div class="l">지나면 원본을 Glacier로<br>옮겨요 (S3 수명 주기)</div></div>
   </div>
@@ -230,7 +252,7 @@ html,body{height:100%;background:#000;overflow:hidden}
 <!-- 13 -->
 <section class="s">
   <div class="k">결과</div>
-  <h1>실제 AWS에서 <span class="b">전부</span> 확인했어요</h1>
+  <h1>실제 AWS에서 <span class="b" data-ann="ul">전부</span> 확인했어요</h1>
   <div class="ev">
     <div class="list">
       <div class="li" style="grid-template-columns:380px 1fr"><span style="color:var(--t2)">배포</span><span>12분 · 리소스 41개</span></div>
@@ -365,24 +387,104 @@ html,body{height:100%;background:#000;overflow:hidden}
 
 
 <script>
-// 화면 발표 모드: → / Space / PageDown 다음, ← / PageUp 이전, Home/End, F 전체 화면. 주소 #번호로 바로 이동
+/* 화면 발표 모드 (인쇄/PDF에는 영향 없음)
+   → Space Enter PageDown: 다음(단계가 있으면 단계 먼저)  ← PageUp: 이전  Home/End
+   숫자 + Enter: 그 장으로  F: 전체 화면  O: 전체 보기  P: 발표자 화면(다음 장, 대본, 타이머)  */
 (()=>{
-  if(matchMedia('print').matches)return;
-  const S=[...document.querySelectorAll('.s')],bar=document.getElementById('bar');
-  S.forEach(sl=>{let i=0;sl.querySelectorAll('.k,h1,.sub,.ev>*,.ev .card,.ev .li,.svc>div,.mini,.ap,.src').forEach(e=>e.style.setProperty('--i',i++))});
-  let cur=Math.min(Math.max((parseInt(location.hash.slice(1))||1)-1,0),S.length-1);
-  const fit=()=>document.documentElement.style.setProperty('--z',Math.min(innerWidth/1920,innerHeight/1080));
-  const show=n=>{S[cur].classList.remove('on');cur=Math.min(Math.max(n,0),S.length-1);
-    S[cur].querySelectorAll('[data-step]').forEach(e=>e.classList.remove('shown'));
-    S[cur].classList.add('on');bar.style.width=(cur+1)/S.length*100+'%';history.replaceState(null,'','#'+(cur+1))};
-  const next=()=>{const h=S[cur].querySelector('[data-step]:not(.shown)');h?h.classList.add('shown'):show(cur+1)};
-  const prev=()=>{const sh=S[cur].querySelectorAll('[data-step].shown');sh.length?sh[sh.length-1].classList.remove('shown'):show(cur-1)};
-  addEventListener('keydown',e=>{
-    if(['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(e.key)){e.preventDefault();next()}
-    else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)){e.preventDefault();prev()}
-    else if(e.key==='Home')show(0);else if(e.key==='End')show(S.length-1);
-    else if(e.key==='f'||e.key==='F')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()});
-  addEventListener('resize',fit);fit();show(cur);
+const Q=new URLSearchParams(location.search), EMBED=Q.has('embed'), SPK=Q.has('speaker');
+if(SPK) return speaker();
+const S=[...document.querySelectorAll('.s')], bar=document.getElementById('bar'), jumpEl=document.getElementById('jump');
+if(EMBED) document.body.classList.add('embed');
+S.forEach(sl=>{let i=0;sl.querySelectorAll('.k,h1,.sub,.ev>*,.ev .card,.ev .li,.svc>div,.mini,.ap,.src').forEach(e=>e.style.setProperty('--i',i++))});
+let cur=0, pop=null, buf='';
+const clamp=n=>Math.min(Math.max(n,0),S.length-1);
+const fit=()=>document.documentElement.style.setProperty('--z',Math.min(innerWidth/1920,innerHeight/1080));
+const steps=()=>[...S[cur].querySelectorAll('[data-step]')];
+function count(sl){ // 큰 숫자 카운트업
+  sl.querySelectorAll('.v,.mini b').forEach(el=>{const t=el.firstChild; if(!t||t.nodeType!==3) return;
+    const end=t.__v??(t.__v=t.nodeValue), to=parseFloat(end), dec=(end.split('.')[1]||'').length; if(isNaN(to)) return;
+    const t0=performance.now(), d=900; (function f(now){const k=Math.min((now-t0)/d,1), e=1-Math.pow(1-k,3);
+      t.nodeValue=k<1?(to*e).toFixed(dec):end; if(k<1) requestAnimationFrame(f)})(t0)})}
+function annotate(){ // 손글씨 동그라미·밑줄: 보이는 것부터 순서대로 그림
+  let i=0;
+  S[cur].querySelectorAll('[data-ann]').forEach(el=>{
+    if(el.querySelector(':scope>.ann')||el.closest('[data-step]:not(.shown)')) return;
+    const w=el.offsetWidth,h=el.offsetHeight,t=el.dataset.ann,ns='http://www.w3.org/2000/svg',r=()=>Math.random()-.5;
+    const svg=document.createElementNS(ns,'svg');svg.setAttribute('class','ann');svg.setAttribute('filter','url(#pencil)');
+    Object.assign(svg.style,{left:'0',top:'0',width:w+'px',height:h+'px'});el.appendChild(svg);
+    const circ=t==='circle', col=circ?'#e5303f':'#2f6fe0', delay=(el.closest('[data-step]')?250:900)+i++*500;
+    [0,1].forEach(p=>{ // 두 번 겹쳐 그려서 연필로 덧칠한 느낌
+      let d='';
+      if(circ){const cx=w/2,cy=h/2,rx=(w/2+Math.max(12,h*.28))*(1+p*.04),ry=(h/2+Math.max(5,h*.14))*(1-p*.03),tilt=-.06+p*.05,a0=-2.5+p*.5+r()*.2,n=72;
+        for(let k=0;k<=n;k++){const u=k/n,a=a0+u*Math.PI*(p?2.05:2.18),g=1+.06*u,x=Math.cos(a)*rx*g,y=Math.sin(a)*ry*g;
+          d+=(k?'L':'M')+(cx+x*Math.cos(tilt)-y*Math.sin(tilt)).toFixed(1)+' '+(cy+x*Math.sin(tilt)+y*Math.cos(tilt)).toFixed(1)}}
+      else{const y=h+2+p*5,x0=-6+p*w*.06,x1=w+6-p*w*.1;d=`M${x0} ${y+r()*2} C${w*.3} ${y+3+r()*3},${w*.7} ${y-2+r()*3},${x1} ${y+r()*2}`}
+      const pa=document.createElementNS(ns,'path');pa.setAttribute('d',d);pa.setAttribute('stroke',col);
+      pa.setAttribute('stroke-width',circ?(p?5:7):(p?5:8));pa.setAttribute('stroke-opacity',p?.7:.95);svg.appendChild(pa);
+      const L=pa.getTotalLength();pa.style.strokeDasharray=L;pa.style.strokeDashoffset=L;pa.style.setProperty('--d',p?'.45s':'.7s');
+      setTimeout(()=>{pa.style.strokeDashoffset=0},delay+p*650)});
+  });
+}
+function sync(){ // 단계 상태 → 확대/캡션/강조
+  const st=steps(), sh=st.filter(e=>e.classList.contains('shown')), last=sh[sh.length-1];
+  st.forEach(e=>e.classList.toggle('now',e===last)); st.forEach(e=>e.classList.toggle('cur',e===last));
+  const z=S[cur].querySelector('.zoom');
+  if(z){const img=z.querySelector('img'), W=z.clientWidth, H=z.clientHeight; let tf='none';
+    if(last&&last.dataset.z){const [x0,y0,x1,y1]=last.dataset.z.split(',').map(Number), k=Math.min(1/(x1-x0),1/(y1-y0),2.6),
+      tx=Math.min(0,Math.max(W-W*k,W/2-(x0+x1)/2*W*k)), ty=Math.min(0,Math.max(H-H*k,H/2-(y0+y1)/2*H*k)); tf=`translate(${tx}px,${ty}px) scale(${k})`}
+    img.style.transform=tf}
+  annotate();
+  bar.style.width=(cur+1)/S.length*100+'%';
+  if(pop&&!pop.closed) pop.postMessage({cur,step:sh.length,total:S.length},'*');
+  if(!EMBED) history.replaceState(null,'','#'+(cur+1)+(sh.length?'.'+sh.length:''));
+}
+function show(n,step=0){S[cur].classList.remove('on'); S[cur].querySelectorAll('.ann').forEach(a=>a.remove()); cur=clamp(n);
+  steps().forEach((e,i)=>e.classList.toggle('shown',i<step)); S[cur].classList.add('on'); count(S[cur]); sync()}
+function next(){const h=steps().find(e=>!e.classList.contains('shown')); h?(h.classList.add('shown'),sync()):cur<S.length-1&&show(cur+1)}
+function prev(){const sh=steps().filter(e=>e.classList.contains('shown')); sh.length?((e=>{e.classList.remove('shown');e.querySelectorAll('.ann').forEach(a=>a.remove())})(sh.pop()),sync()):cur>0&&show(cur-1,99)}
+function overview(on){document.body.classList.toggle('ov',on); if(!on){fit();return}
+  const cols=5, w=Math.floor((innerWidth-48*(cols+1))/cols), z=w/1920, h=1080*z;
+  S.forEach((sl,i)=>{sl.style.setProperty('--ox',48+(i%cols)*(w+48)+'px');sl.style.setProperty('--oy',48+Math.floor(i/cols)*(h+48)+'px');sl.style.setProperty('--oz',z)});
+  S[cur].scrollIntoView({block:'center'})}
+const act=k=>{
+  if(document.body.classList.contains('ov')){if(k==='Escape'||k==='o'||k==='O')overview(false);return}
+  if(/^\d$/.test(k)){buf+=k;jumpEl.textContent=buf;jumpEl.style.display='block';return}
+  if(k==='Enter'&&buf){show(+buf-1);buf='';jumpEl.style.display='none';return}
+  buf='';jumpEl.style.display='none';
+  if(['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(k))next();
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k))prev();
+  else if(k==='Home')show(0); else if(k==='End')show(S.length-1);
+  else if(k==='f'||k==='F')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+  else if(k==='o'||k==='O')overview(true);
+  else if(k==='p'||k==='P'){pop=open(location.pathname+'?speaker','spk','width=1400,height=820'); setTimeout(sync,800)}};
+if(!EMBED){
+  addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return; e.preventDefault(); act(e.key)});
+  S.forEach((sl,i)=>sl.addEventListener('click',()=>{if(document.body.classList.contains('ov')){overview(false);show(i)}}));
+  let t; addEventListener('mousemove',()=>{document.body.classList.remove('idle');clearTimeout(t);t=setTimeout(()=>document.body.classList.add('idle'),2000)});
+}
+addEventListener('message',e=>{const d=e.data||{}; if(d.key)act(d.key); if(d.go!=null)show(d.go,d.step||0)});
+addEventListener('resize',()=>document.body.classList.contains('ov')?overview(true):fit());
+const [h1,h2]=location.hash.slice(1).split('.'); fit(); show((parseInt(h1)||1)-1,parseInt(h2)||0);
+
+function speaker(){ // 발표자 화면: 현재/다음 장, 대본(로컬 notes.local.js), 타이머
+  document.head.insertAdjacentHTML('beforeend',`<style>@media screen{html,body{background:#111;color:#eee;overflow:hidden}
+  #sp{display:grid;grid-template-columns:1.55fr 1fr;grid-template-rows:auto 1fr;gap:16px;padding:16px;height:100vh;font-family:"Apple SD Gothic Neo",sans-serif}
+  #sp iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;background:#fff;pointer-events:none}
+  #sp .lab{font-size:15px;color:#8b95a1;margin:0 0 6px;font-weight:700}
+  #nt{grid-column:1/3;background:#1c1f24;border-radius:12px;padding:20px 26px;font-size:24px;line-height:1.6;white-space:pre-wrap;overflow:auto}
+  #tm{font:700 44px/1 "SF Mono",Menlo,monospace;margin-top:14px} #pg{font-size:20px;color:#8b95a1;margin-top:8px}}</style>`);
+  document.body.innerHTML=`<div id="sp"><div><p class="lab">현재 (←/→ 로 조작)</p><iframe id="c"></iframe></div>
+  <div><p class="lab">다음</p><iframe id="n"></iframe><div id="tm">00:00</div><div id="pg"></div></div><div id="nt">대본을 불러오는 중…</div></div>`;
+  const base=location.pathname+'?embed', c=document.getElementById('c'), n=document.getElementById('n');
+  c.src=base; n.src=base; const t0=Date.now();
+  setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);document.getElementById('tm').textContent=String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000);
+  const sc=document.createElement('script'); sc.src='notes.local.js'; sc.onerror=()=>{document.getElementById('nt').textContent='대본 파일(notes.local.js)이 없어요. sh docs/slides/render.sh 를 실행하면 대본.txt에서 만들어져요.'}; document.head.appendChild(sc);
+  addEventListener('keydown',e=>{e.preventDefault(); opener&&opener.postMessage({key:e.key},'*')});
+  addEventListener('message',e=>{const d=e.data; if(d.cur==null)return;
+    c.contentWindow.postMessage({go:d.cur,step:d.step},'*'); n.contentWindow.postMessage({go:Math.min(d.cur+1,d.total-1),step:0},'*');
+    document.getElementById('pg').textContent=`${d.cur+1} / ${d.total}`;
+    document.getElementById('nt').textContent=(window.NOTES||{})[d.cur+1]||(window.NOTES?'(이 장은 대본 없음)':document.getElementById('nt').textContent)});
+}
 })();
 </script>
 </body></html>
