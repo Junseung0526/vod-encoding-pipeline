@@ -9,12 +9,12 @@
 
 ## 현재 상태 (2026-12-03)
 
-- **Learner Lab용 정석 구조로 전환** (SQS+DLQ, API Gateway+Lambda, DynamoDB, 대기열 길이 기준 자동 확장). 로컬 테스트·`cfn-lint` 통과, Learner Lab 배포 진행 중 → [06-테스트-기록](docs/06-테스트-기록.md)
+- **Learner Lab용 정석 구조로 전환** (SQS+DLQ, API Gateway+Lambda, DynamoDB, 대기열 길이 기준 자동 확장). Learner Lab에 실제 배포해서 업로드·HLS·가짜 영상 거부·자동 확장(1→4대)·워커 교체까지 확인 → [06-테스트-기록](docs/06-테스트-기록.md)
 - 이전 샌드박스 버전(RDS 대기열 + ALB + CloudFront)으로는 업로드·HLS·자동 확장·장애 복구·메일까지 실제로 확인함
 - 아키텍처 다이어그램: [PNG](docs/diagram/architecture.png) / [`docs/diagram/architecture.drawio`](docs/diagram/architecture.drawio) ([app.diagrams.net](https://app.diagrams.net)에서 열기)
 - 발표용 화면 캡처: [`docs/screenshots/`](docs/screenshots/README.md) (01~15는 이전 샌드박스 버전, 16~ 새 버전)
 - 발표 슬라이드: `docs/slides/slides.html`을 크롬으로 열고 F 전체 화면, ← → 넘기기, O 전체 보기, P 발표자 화면(대본·타이머), 숫자+Enter 이동. 백업 [`발표자료.pdf`](docs/slides/발표자료.pdf) (본편 14장 + 부록 14장)
-- 남은 일: 새 구조 실제 테스트·캡처, 슬라이드·대본 갱신, 시연 녹화 → [05-할일](docs/05-할일.md)
+- 남은 일: 슬라이드·대본 갱신, 시연 녹화 → [05-할일](docs/05-할일.md)
 
 ## 이어서 작업하는 사람(또는 AI)에게
 
