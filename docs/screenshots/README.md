@@ -20,7 +20,6 @@
 | `15-관리화면-워커4대-장애복구.png` | 워커 4대, 종료 테스트 후 작업 이어받기(시도 2) | 장애 복구 결과 |
 | `16-메일구독요청.png` | SNS 구독 확인 화면 | 알림(SNS) |
 | `17-메일구독성공.png` | SNS 구독 완료 (`vod-AlertTopic`) | 알림(SNS) |
-
 | `18-CloudFormation-출력.png` | 출력값 (SiteUrl = API Gateway, MediaUrl, QueueUrl, DashboardUrl) | 배포 결과 |
 | `19-CloudFormation-리소스38개.png` | 스택 리소스 38개 CREATE_COMPLETE | 파일 하나로 전체 배포 (IaC) |
 | `20-SQS-대기열-DLQ.png` | 작업 대기열(대기 10, 처리 중 1) + DLQ | SQS 대기열 |
