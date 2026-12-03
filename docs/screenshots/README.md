@@ -21,3 +21,17 @@
 | `16-메일구독요청.png` | SNS 구독 확인 화면 | 알림(SNS) |
 | `17-메일구독성공.png` | SNS 구독 완료 (`vod-AlertTopic`) | 알림(SNS) |
 
+| `18-CloudFormation-출력.png` | 출력값 (SiteUrl = API Gateway, MediaUrl, QueueUrl, DashboardUrl) | 배포 결과 |
+| `19-CloudFormation-리소스38개.png` | 스택 리소스 38개 CREATE_COMPLETE | 파일 하나로 전체 배포 (IaC) |
+| `20-SQS-대기열-DLQ.png` | 작업 대기열(대기 10, 처리 중 1) + DLQ | SQS 대기열 |
+| `21-DynamoDB-테이블3개.png` | Jobs·Logs·Workers 테이블 (온디맨드) | 상태 저장 |
+| `22-APIGateway-Lambda통합.png` | HTTP API `$default` → Lambda | 서버리스 API |
+| `23-Lambda-함수4개.png` | Api·Validate·DeadLetter·Site 함수 | 서버리스 |
+| `24-HLS-재생-S3공개.png` | 관리 화면에서 HLS 재생 (S3 `outputs/` 공개, `uploads/`는 403) | HLS |
+| `25-S3-HLS-파일.png` | `outputs/<작업ID>/hls/` 조각 파일 | 결과물 저장 |
+| `26-S3-수명주기-Glacier.png` | `archive-originals` 규칙 → Glacier | 비용 절감 |
+| `27-관리화면-워커4대.png` | 워커 4대, 인코딩 중 4 | 자동 확장 결과 |
+| `28-CloudWatch-대기열기준-확장알람.png` | 워커당 대기 메시지 > 2 → 경보 | 대기열 기준 스케일링 |
+| `29-CloudWatch-대시보드.png` | SQS/DLQ, 워커 수·CPU, API 요청, 검사 Lambda | 모니터링 |
+| `30-AutoScaling-활동기록-확장-교체.png` | 경보 → 1→3→4대, 워커 종료 → 자동 교체 | **자동 확장·장애 복구 증거** |
+| `31-DynamoDB-작업기록.png` | JobsTable 항목 (작업 33개, 소요 초) | 상태 저장 |
