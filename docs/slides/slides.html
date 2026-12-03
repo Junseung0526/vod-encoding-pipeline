@@ -91,7 +91,7 @@ body.embed #bar{display:none}
 @media (prefers-reduced-motion:reduce){.s,.s *{transition:none!important}}
 }
 </style></head><body>
-<svg width="0" height="0" style="position:absolute"><filter id="pencil" x="-20%" y="-40%" width="140%" height="180%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.5 .15" result="g"/><feComposite in="SourceGraphic" in2="g" operator="in" result="t"/><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="9" result="w"/><feDisplacementMap in="t" in2="w" scale="4"/></filter></svg><div id="bar"></div><div id="jump"></div>
+<svg width="0" height="0" style="position:absolute"><filter id="pencil" x="-40%" y="-80%" width="180%" height="260%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.5 .15" result="g"/><feComposite in="SourceGraphic" in2="g" operator="in" result="t"/><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="9" result="w"/><feDisplacementMap in="t" in2="w" scale="4"/></filter></svg><div id="bar"></div><div id="jump"></div>
 
 <!-- 1 -->
 <section class="s cover">
@@ -417,7 +417,7 @@ function annotate(){ // 손그림 포인트 (Rough Notation 7가지: 밑줄·동
       for(let k=0;k<=72;k++){const u=k/72,a=a0+u*Math.PI*(p?2.05:2.18),g=1+.06*u,x=Math.cos(a)*rx*g,y=Math.sin(a)*ry*g;
         d+=(k?'L':'M')+(cx+x*Math.cos(tilt)-y*Math.sin(tilt)).toFixed(1)+' '+(cy+x*Math.sin(tilt)+y*Math.cos(tilt)).toFixed(1)}return [d,RED,p?5:7]},
     box:(w,h,p)=>{const m=24+p*4,x0=-m,y0=-m*.45,x1=w+m,y1=h+m*.45;return [ln(x0-4,y0,x1+3,y0)+ln(x1,y0-4,x1,y1+3)+ln(x1+4,y1,x0-3,y1)+ln(x0,y1+4,x0,y0-3),RED,p?4:6]},
-    hl:(w,h,p)=>p?null:[`M-6 ${h*.58} C${w*.3} ${h*.52+r()*4},${w*.7} ${h*.62+r()*4},${w+6} ${h*.55}`,'#ffd43b',h*.72],
+    hl:(w,h,p)=>[`M${-10+p*6} ${h*(p?.62:.5)} C${w*.3} ${h*(p?.6:.46)+r()*5},${w*.7} ${h*(p?.66:.54)+r()*5},${w+10-p*4} ${h*(p?.64:.5)}`,'#ffd43b',h*(p?.6:.8)], // 형광펜: 굵게 두 번 칠함
     strike:(w,h,p)=>p?null:[ln(-8,h*.55,w+8,h*.5,3),RED,6],
     cross:(w,h,p)=>[p?ln(-8,h+4,w+8,-4,3):ln(-8,-4,w+8,h+4,3),RED,6],
     bracket:(w,h,p)=>[p?`M${w+16} -6 L${w+32+r()*3} -4 L${w+32+r()*3} ${h+4} L${w+16} ${h+6}`:`M-16 -6 L${-32+r()*3} -4 L${-32+r()*3} ${h+4} L-16 ${h+6}`,BLUE,6],
