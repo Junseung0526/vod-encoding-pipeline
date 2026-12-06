@@ -365,7 +365,7 @@ Resources:
     Properties:
       AlarmDescription: A job failed 3 times and moved to the dead-letter queue
       Namespace: AWS/SQS
-      MetricName: NumberOfMessagesSent
+      MetricName: NumberOfMessagesReceived
       Dimensions: [{ Name: QueueName, Value: !GetAtt DeadLetterQueue.QueueName }]
       Statistic: Sum
       Period: 60
