@@ -3,6 +3,8 @@
 > 클라우드컴퓨팅(2026-2) 기말 개인 프로젝트
 > 영상을 올리면 **SQS 대기열**을 거쳐 **오토스케일링되는 EC2 워커들**이 720p/480p/360p·HLS와 썸네일로 변환하고, 브라우저에서 바로 재생할 수 있게 배포하는 영상 처리 파이프라인. (유튜브 업로드 처리와 같은 구조)
 
+### [▶ 발표 슬라이드 보기](https://junseung0526.github.io/vod-encoding-slides/) · [슬라이드 저장소](https://github.com/Junseung0526/vod-encoding-slides)
+
 ![아키텍처 다이어그램](docs/diagram/architecture.png)
 
 **사용 AWS 서비스: 15개** (AWS Academy **Learner Lab**에서 쓸 수 있는 것만, CloudFront는 막혀서 제외). 목록은 [02-아키텍처](docs/02-아키텍처.md)에 있다.
