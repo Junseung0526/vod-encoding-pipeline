@@ -582,7 +582,7 @@ function play(force){
 addEventListener('pointermove',()=>{if(!armed)return;if(playing)gStop();idle()});
 sim.addEventListener('pointerdown',()=>{done=true;disarm()});
 function widgets(step){
-  const dv=$('demo'), onVid=S[cur]===tour&&step===0; tour.classList.toggle('vid',onVid); $('b-url').textContent=onVid?'시연 영상 · 실제 AWS 배포 (2026-12-10)':'관리 화면 · 실제 AWS 배포 (2026-12-03)';
+  const dv=$('demo'), onVid=S[cur]===tour&&step===0; tour.classList.toggle('vid',onVid); $('b-url').textContent=onVid?'시연 영상 · 실제 AWS 배포 (2026-12-12)':'관리 화면 · 실제 AWS 배포 (2026-12-03)';
   if(onVid){if(dv.paused)dv.play().catch(()=>{})}else if(!dv.paused)dv.pause();
   if(S[cur]===tour){const k=cur+'.'+step;if(k!==tKey){tKey=k;tourScene(Math.min(step,scenes.length-1))}}else{tKey='';tStop()}
   if(S[cur].contains(sim)&&sim.classList.contains('shown'))arm();else{disarm();if(!S[cur].contains(sim))done=false}
